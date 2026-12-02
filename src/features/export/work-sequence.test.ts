@@ -171,6 +171,29 @@ describe("Arbeitsfolge: ein Blatt je Mitarbeiter zum Ausdrucken", () => {
     expect(sheet.headerFooter.oddFooter).toContain("Seite &P von &N");
   });
 
+  it("druckt die Tabelle mit Rasterlinien: jede Zelle von Kopf und Arbeitsgängen umrandet", async () => {
+    const workbook = await load();
+    for (const [name, columns] of [
+      [SHEET_SEQUENCE, SEQUENCE_COLUMNS.length],
+      ["MA1", EMPLOYEE_SHEET_COLUMNS.length],
+    ] as const) {
+      const sheet = workbook.getWorksheet(name)!;
+      for (let r = 3; r <= sheet.rowCount; r++) {
+        for (let c = 1; c <= columns; c++) {
+          const border = sheet.getRow(r).getCell(c).border;
+          for (const side of ["top", "left", "bottom", "right"] as const)
+            expect(
+              border?.[side]?.style,
+              `${name} Zeile ${r} Spalte ${c} ${side}`,
+            ).toBe("thin");
+        }
+      }
+      // Titel und Stand darüber bleiben ohne Rahmen.
+      expect(sheet.getCell("A1").border?.bottom).toBeUndefined();
+      expect(sheet.getCell("A2").border?.bottom).toBeUndefined();
+    }
+  });
+
   it("macht Blattnamen für Excel gültig und eindeutig", () => {
     expect(sheetName("Mitarbeiter 1 (T17)", new Set())).toBe(
       "Mitarbeiter 1 (T17)",

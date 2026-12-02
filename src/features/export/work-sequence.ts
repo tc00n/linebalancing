@@ -94,6 +94,8 @@ function workSequenceGroups(view: ScenarioView): SequenceGroup[] {
 const TITLE_ROWS = 2;
 const HEADER_ROW = TITLE_ROWS + 1;
 const NUMBER_KEYS = ["time", "start", "end", "wait"] as const;
+/** Mittleres Grau: auf dem Ausdruck deutlich sichtbar, ohne den Inhalt zu übertönen. */
+const GRID_COLOR = "FF8C8C8C";
 
 /** Spalten des Blatts je Mitarbeiter: ohne Mitarbeiterspalte, sonst wie die Gesamtliste. */
 export const EMPLOYEE_SHEET_COLUMNS = SEQUENCE_COLUMNS.filter(
@@ -169,6 +171,19 @@ function writeSheet(
   sheet.eachRow((row, n) => {
     if (n > HEADER_ROW) row.alignment = { vertical: "top", wrapText: true };
   });
+  // Rasterlinien für den Ausdruck: Excel druckt seine Hilfslinien nicht mit, daher
+  // erhält jede Zelle von Kopfzeile und Arbeitsgängen einen dünnen Rand.
+  const line = { style: "thin", color: { argb: GRID_COLOR } } as const;
+  for (let r = HEADER_ROW; r <= HEADER_ROW + rows.length; r++) {
+    const row = sheet.getRow(r);
+    for (let c = 1; c <= columns.length; c++)
+      row.getCell(c).border = {
+        top: line,
+        left: line,
+        bottom: line,
+        right: line,
+      };
+  }
   sheet.autoFilter = {
     from: { row: HEADER_ROW, column: 1 },
     to: { row: HEADER_ROW, column: columns.length },
