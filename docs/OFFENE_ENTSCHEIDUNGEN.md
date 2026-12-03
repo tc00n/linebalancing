@@ -265,6 +265,8 @@ Code: `src/features/export/work-sequence.ts` (Unit-Tests `work-sequence.test.ts`
 
 Nachbesserung 10.11.2026 (Nutzerwunsch: je Mitarbeiter eine Seite auf A4 ausdrucken): Nach dem Blatt „Arbeitsfolge“ folgt je Mitarbeiter ein eigenes Blatt (Name = Mitarbeiterbezeichnung, für Excel gekürzt und eindeutig gemacht), in Linienreihenfolge. Titel „Arbeitsfolge <Mitarbeiter> – <Szenario>“, darunter Station(en) und Stand; Spalten wie die Gesamtliste ohne Mitarbeiterspalte. Druckeinrichtung: A4 quer, auf Seitenbreite verkleinert, Kopfzeile auf jeder Seite, Fußzeile mit Mitarbeiter, Szenario und „Seite X von Y“; Beschreibung und Hinweis mit Zeilenumbruch. Längere Folgen laufen auf weitere Seiten. „Ohne Mitarbeiter“ und Prozesszeiten nur in der Gesamtliste. Ausgestaltung (quer, Gesamtliste bleibt) durch das Entwicklungsteam, Änderungswünsche offen.
 
+Nachbesserung 02.12.2026 (Nutzerwunsch: beim Ausdruck ein Tabellenraster): Auf allen Blättern hat jede Zelle von Kopfzeile und Arbeitsgängen einen dünnen grauen Rand. Excel druckt seine Hilfslinien nicht mit, deshalb fehlte das Raster auf Papier. Titel und Stand bleiben ohne Rand. Unit-Test in `work-sequence.test.ts`.
+
 Mögliche Ergänzungen (nicht verlangt): PDF zum Aushängen an der Station, Zuschlag je Mitarbeiter.
 
 ## Bestätigung vor problematischem Verschieben
@@ -305,20 +307,105 @@ Zu klären, bevor umgesetzt wird:
 
 ## Qualifikationsstufen
 
-**E53 – offen, teilweise entschieden (10.11.2026):** Der Teamsprecher liefert die Qualifikation der Mitarbeiter je Tätigkeit in Stufen: 0 = keine Qualifizierung, 1 = unter Anleitung, 2 = selbstständig, 3 = kann andere anlernen. Heute kennt die App je Arbeitsgang nur qualifiziert ja/nein (E51, Spalte „Qualifiziert“, leer = jeder).
+**E53 – entschieden und umgesetzt (10.11.2026):** Der Teamsprecher liefert die Qualifikation der Mitarbeiter je Tätigkeit in Stufen: 0 = keine Qualifizierung, 1 = unter Anleitung, 2 = selbstständig, 3 = kann andere anlernen. Heute kennt die App je Arbeitsgang nur qualifiziert ja/nein (E51, Spalte „Qualifiziert“, leer = jeder).
 
 Nutzerentscheidungen:
 
-- Lieferform: Matrix in der vorhandenen Excel-Tabelle, je Mitarbeiter eine weitere Spalte, Zeilen mit derselben Arbeitsgang-ID wie bisher. Beispieldatei folgt.
-- Eine Spalte „Ohne Qualifizierung möglich“ kennzeichnet Arbeitsgänge, die jeder ausführen darf.
+- Lieferform: Matrix in der vorhandenen Excel-Tabelle, je Mitarbeiter eine weitere Spalte mit dem Kopf „Mitarbeiter N“, Zeilen mit derselben Arbeitsgang-ID wie bisher (Beispiel `Qualimatrix_Matrix_Bereich_4_Beispiel.xlsx`, nicht im Repository).
+- Eine Spalte „Ohne Qualifizierung möglich“ mit „ja“/„nein“ kennzeichnet Arbeitsgänge, die jeder ausführen darf ; die App liest auch „Unqualifiziert möglich“ mit „x“ wie in der Beispieldatei, weil die Datei laut Nutzer so aussehen wird.
 - Stufe 1 wird im Verteilungsvorschlag (E43) nie eingeplant.
 - Stufe 3 wird nicht eigens angezeigt; Anforderungen wie „mindestens ein Anlerner je Station“ kommen vorerst nicht hinzu.
 
+Weitere Nutzerentscheidungen (10.11.2026):
+
+- Leere Zellen soll es nicht geben; kommen sie vor, werden sie hervorgehoben (Warnung im Import und Markierung am Arbeitsgang in der App) und als Stufe 0 gewertet.
+- Bestehende Szenarien mit Qualifikation aus der Spalte „Qualifiziert“: eingetragene Mitarbeiter gelten als Stufe 2, alle übrigen als Stufe 0.
+- Stufe 1 wird vorerst nicht eingeplant, weil eine Standardverteilung erstellt wird. Für die App heißt das: Stufe 0 und 1 gelten als nicht qualifiziert, Zuordnung von Hand nur nach Rückfrage wie bei E51/E50, danach bleibt eine Warnung am Arbeitsgang. Der Verteilungsvorschlag nimmt nur Stufe 2 und 3 (vom Nutzer bestätigt).
+- Die Spalte „Qualifiziert“ entfällt; die Qualifikation kommt nur noch aus der Matrix.
+
+- „x“ und „?“ in der Beispieldatei sind Platzhalter, die der Teamsprecher noch durch Stufen ersetzt.
+
+Umsetzung (neue Anforderung F143, Ausgestaltung durch das Entwicklungsteam, Änderungswünsche offen):
+
+- Import: Spalten „Mitarbeiter N“ (Groß-/Kleinschreibung egal, auch „Mitarbeiter 08“) bilden die Matrix, Stufe als Zahl oder Text 0–3. Andere Einträge (auch „x“, „?“) sind Fehler, zusammengefasst je Zeile; die Zeile ist in Excel zu korrigieren. Leere Zellen: Warnung je Zeile („Keine Stufe für Mitarbeiter 3, 5“). Mitarbeiter des Szenarios ohne eigene Spalte: ein Hinweis an seiner ersten Zeile, er gilt überall als 0. Doppelte Matrixspalte: Datei wird abgelehnt. Prozesszeiten übernehmen keine Matrix und erhalten keine Hinweise. Bei „Ohne Qualifizierung möglich“ = ja keine Hinweise zu leeren Zellen. Dateien ohne Matrixspalten: jeder kann jeden Arbeitsgang ausführen (wie vor E51). Die Importvorschau zeigt je Zeile eine Spalte „Qualifikation“ (qualifiziert, leer, ungültig).
+- App: Feld „Qualifiziert“ in Tabelle und Detailpanel zeigt die Nummern mit Stufe 2 oder 3 („1, 8, 12“), „niemand“, „jeder“ (ohne Matrix) oder „ohne“ (ohne Qualifizierung möglich); bei leeren Zellen gelber Rahmen mit Warnsymbol. Die Auswahl zeigt je Mitarbeiter der Linie (die der Station zuerst) Schaltflächen 0–3, leere Zellen hervorgehoben, dazu „Ohne Qualifizierung möglich“. Leere Zellen erscheinen als Warnung am Arbeitsgang (Konfliktübersicht, Tooltip). Mitarbeiterauswahl: „– nicht qualifiziert (Stufe 1)“. Rückfrage „Nicht qualifiziert“ mit Stufe und den Qualifizierten.
+- Verteilungsvorschlag (E43): nur Stufe 2 und 3, Stufe 0/1 werden wie bisher vor der Suche ersetzt.
+- Excel-Export: Spalte „Ohne Qualifizierung möglich“ und, sobald ein Arbeitsgang eine Matrix hat, je Mitarbeiter (Matrix und Szenario) eine Spalte; leere Zellen bleiben leer, Mitarbeiter ohne Eintrag erhalten 0. Arbeitsgänge ohne Matrix werden dann mit „ja“ ausgegeben, damit nach erneutem Import weiterhin jeder sie ausführen darf.
+- Datenbank: Migration `202611100003_qualification_levels.sql` (Spalten `qualification` jsonb mit Prüfung und `without_qualification`, alte Spalte `qualified_employees` entfällt, bestehende Einträge als Stufe 2 übernommen).
+- Code: `src/domain/model/qualification.ts`, Import `validateRows.ts`/`workbook.ts`, Operationen `setQualificationLevel` und `setWithoutQualification`, Hinweis `qualification_missing` in `issues.ts`, Auswahl `qualified-input.tsx`. Tests: `import.test.ts`, `operations.test.ts`, `optimize.test.ts`, `excel-export.test.ts`, Datenbanktests, Browsertest `tests/e2e/qualification.spec.ts`.
+
 Noch zu klären:
 
-- Spaltenköpfe der Matrix und Verhältnis zur bisherigen Spalte „Qualifiziert“ (ersetzen oder beide zulassen?); klärt sich mit der Beispieldatei.
-- Leere Zelle in der Matrix: gilt sie als 0?
-- Zuordnung von Hand bei Stufe 1: Rückfrage wie bei Stufe 0, nur Hinweis oder ohne Meldung? Bei Stufe 0 Rückfrage wie bisher (E51).
-- Pflege der Stufen in der App (bisher Ankreuzen ja/nein) und Spalten im Excel-Export.
-- Auswertung der Absicherung je Arbeitsgang (z. B. „nur eine Person selbstständig“): wird noch geklärt.
-- Nutzer kündigt eine Anpassung des Exports der Mitarbeiter an (Umfang folgt).
+- Auswertung der Absicherung je Arbeitsgang (z. B. „nur eine Person selbstständig“).
+
+## Abhängigkeiten grafisch pflegen
+
+**E54 – entschieden und umgesetzt (01.12.2026):** Änderungswunsch des Nutzers, als fertiger Entwurf übergeben (ZIP `abhaengigkeiten-tab.zip` mit Patch und Übergabenotiz, nicht im Repository). Die Vorgänger je Station sollen grafisch gepflegt werden. Bisher ging das nur als Text („B; A“) in Tabelle und Detailpanel. Neue Anforderung F144.
+
+Umsetzung (Ausgestaltung laut Entwurf, Änderungswünsche offen):
+
+- Eigene Seite „Abhängigkeiten“ (`/szenario/abhaengigkeiten?id=…&station=…`) als dritte Ansicht neben Diagramm und Tabelle. Sie wird über die Schaltfläche „Abhängigkeiten“ im Arbeitsbereich und in der Tabellenansicht geöffnet. Stationsauswahl oben, die gewählte Station steht in der URL.
+- Darstellung je Station in Stufen von links nach rechts. Stufe = längster Vorgängerpfad, Stufe 1 ist sofort startbar, Karten einer Spalte können parallel laufen. Pfeile bedeuten „muss vorher fertig sein“. Kennzahlen: Arbeitsgänge, Pfeile, Stufen, unabhängige Arbeitsgänge, überflüssige Pfeile.
+- Bearbeiten: Erst die Karte anklicken, dann die Karten, die unmittelbar vorher fertig sein müssen. Ein erneuter Klick entfernt den Vorgänger. „Fertig“ oder Esc beendet die Auswahl. Karten, die schon danach kommen, sind gedimmt; ein Klick darauf erklärt, dass ein Kreis entstünde (E3).
+- „Überflüssige Pfeile“ gelten schon über einen Umweg. Sie sind rot gestrichelt und lassen sich mit „Überflüssige Pfeile entfernen (n)“ in einem Schritt entfernen (Operation `removeRedundantPredecessors`, ein Rückgängig-Schritt). Welche Arbeitsgänge vorher fertig sein müssen, ändert sich dadurch nicht.
+- Angezeigt und bearbeitet werden nur Vorgänger derselben Station, denn nur sie wirken zeitlich (E1a). Vorgänger anderer Stationen stehen als Hinweis auf der Karte und bleiben unverändert. Gruppen (E42) erscheinen als „gemeinsam mit …“.
+- Jede Änderung läuft über die bestehende Operation `setPredecessors`. Damit gelten Kreisprüfung, Gruppenregeln, Sofortspeichern, Rückgängig und die Szenariosperre (E27, ohne Sperre schreibgeschützt) wie in Diagramm und Tabelle. Keine Datenbankänderung.
+- Beim Einbau ergänzt: Einzahl „1 Arbeitsgang“, „parallel möglich“ nur bei mehreren Karten einer Stufe. Mehrere Pfeile an einer Kartenseite werden über die Kartenhöhe verteilt, damit Pfeile über mehrere Stufen (überflüssige immer) nicht auf anderen Pfeilen liegen.
+
+Code: `src/domain/model/dependencyGraph.ts` (Unit-Tests `dependencyGraph.test.ts`), Operation in `src/domain/ops/operations.ts` (Test in `operations.test.ts`), Oberfläche `src/features/dependencies/`, Seite `src/app/szenario/abhaengigkeiten/page.tsx`, Browsertest `tests/e2e/dependencies.spec.ts`.
+
+Abgrenzung: E47 (Vorgänger und Nachfolger im Diagramm hervorheben) bleibt offen. Die neue Seite ersetzt diese Hervorhebung im Diagramm nicht.
+
+## Navigation im Szenario
+
+**E55 – entschieden und umgesetzt (02.12.2026):** Rückmeldung des Nutzers zur Oberfläche. Erstens erwartet er „Abhängigkeiten“ ganz oben in der Leiste. Zweitens findet er den Vergleich-Knopf regelmäßig nicht, vor allem um aus dem Vergleich zurückzukehren. Drittens war die Personalplanung zweimal vorhanden (Kopfleiste und Schaltfläche im Diagramm); sie „kann mal raus“. Neue Anforderung F145.
+
+Ursachen laut Bildschirmfotos bei 1366 × 768:
+
+- Der Vergleich-Knopf stand in der Szenarioleiste. Sie scrollt mit; im Vergleich sind die Diagramme hoch, der Knopf verschwand also beim Scrollen. In Tabelle und Abhängigkeiten gab es ihn nicht.
+- Im Vergleich waren beide Reiter Ist und Ziel markiert. Ein Klick auf einen Reiter setzte zwar den Reiter, ließ den Vergleich aber an. Sichtbar geschah nichts. Verlassen ließ er sich nur über denselben Knopf „Vergleich“.
+- Tabelle, Abhängigkeiten und Diagramm hatten ihre Links an verschiedenen Stellen und mit verschiedenen Namen („Tabelle“, „Abhängigkeiten“, „Zum Diagramm“).
+
+Umsetzung:
+
+- Die Kopfleiste (bleibt beim Scrollen stehen) zeigt im geöffneten Szenario dessen Ansichten: `Szenarien › Diagramm · Vergleich · Tabelle · Abhängigkeiten`. Die aktive Ansicht ist markiert. Die einzelnen Links in Diagramm, Tabelle und Abhängigkeiten entfallen, ebenso die Abzeichen „Tabelle“ und „Abhängigkeiten“ neben dem Titel.
+- „Vergleich“ öffnet den Vergleich (F122), „Diagramm“ beendet ihn und kehrt zum vorherigen Reiter zurück. Ein Klick auf den Reiter Ist oder Ziel beendet den Vergleich ebenfalls und zeigt diese Seite.
+- Tabelle und Abhängigkeiten zeigen wie bisher das bearbeitete Szenario (im Vergleich und im Reiter Ziel das Ziel, sonst das Ist; F48, F118) und merken sich den Rückweg (`von`, F132).
+- Die Personalplanung (F133) hat vorerst keinen Einstieg mehr: weder in der Kopfleiste noch im Diagramm. Seite, Daten und Abgleich bleiben unverändert und sind über `/personalplanung?szenario=…` erreichbar. Szenarien und Berechnung nutzen die Personalplanung nicht; dort ändert sich nichts.
+
+Code: Linkziele rein aus Pfad und Adresse in `src/features/workspace/view-links.ts` (Unit-Tests `view-links.test.ts`), Kopfleiste `src/components/app-nav.tsx`, Reiter `src/features/workspace/scenario-bar.tsx`. Browsertests angepasst; `compare.spec.ts` prüft Öffnen und Beenden über Kopfleiste und Reiter.
+
+Offen: Ob die Personalplanung später wieder einen Einstieg bekommt oder ganz entfernt wird, entscheidet der Nutzer.
+
+**Teilweise abgelöst durch E56 (02.12.2026):** Ansichten und Vergleich stehen nicht mehr in der Kopfleiste, sondern im Szenariokopf. Bestehen bleiben: Ein Reiter Ist/Ziel beendet den Vergleich, die Linkziele aus `view-links.ts` und die Personalplanung ohne Einstieg.
+
+## Seitenaufbau nach Ebenen
+
+**E56 – entschieden und umgesetzt (02.12.2026):** Nach der Oberflächenprüfung vom 02.12.2026 (`docs/reviews/2026-12-02-oberflaeche.md`, Befunde U18–U23) hat der Nutzer „Stufe 1“ freigegeben. Anlass: „Insgesamt ist es einfach sehr unübersichtlich … man soll sofort verstehen, wo was passiert.“ Außerdem stand der Vergleich mit E55 zwischen den Ansichten, obwohl er eine Betriebsart mit zwei Szenarien ist. Neue Anforderung F146; F145 ist entsprechend angepasst.
+
+Jede Ebene hat einen festen Platz und beantwortet eine Frage:
+
+1. **Kopfleiste** – „Wo bin ich?“: nur „Szenarien“ (und in der Cloud Projekt und Abmelden).
+2. **Szenariokopf** (`src/features/workspace/scenario-header.tsx`) – „Woran arbeite ich?“: auf Diagramm, Tabelle und Abhängigkeiten gleich. Er bleibt beim Scrollen unter der Kopfleiste stehen.
+   - Zeile 1: Pfad `Szenarien › Variante …`, Szenarioname, Speicherstatus, Rückgängig/Wiederholen, „zuletzt geändert“ (Herkunft als Tooltip). Rechts die Hauptaktion und „Export“ an derselben Stelle auf allen drei Seiten. Hauptaktion ist im Diagramm „Verteilung vorschlagen“, als einziger hervorgehobener Knopf.
+   - Zeile 2: Ansichten `Diagramm · Tabelle · Abhängigkeiten` als Reiter. Rechts im Diagramm Ist/Ziel mit Auswahl, „Duplizieren“ und der Schalter „Vergleich“ bzw. „Vergleich beenden“. In Tabelle und Abhängigkeiten steht dort „bearbeitet als Ist/Ziel“.
+3. **Ergebnis** (`kpi-bar.tsx`) – „Wie steht die Linie da?“: Takt und Zuschlag sind direkt in der Kennzahlenleiste änderbar, neben den Kennzahlen, die sie verändern. Darunter steht eine Statuszeile für unvollständiges Ergebnis und verletzte Vorgänger sowie „Hinweise (n)“. Sie ersetzt die beiden Meldungsleisten über dem Diagramm. Im Vergleich stehen Takt und Zuschlag des Ziels in der Fußzeile der Vergleichstabelle. Die Kennzahlenleiste gibt es jetzt auf allen drei Seiten, auch bei den Abhängigkeiten.
+4. **Ansichtsleiste** (nur Diagramm) – „Was sehe ich hier?“: einzeilig mit Stationen/Mitarbeiter, Suche, Filtern, „Darstellung“, „An Fenster anpassen“ und „Vollbild“. Unter „Darstellung“ (aufklappbar, bleibt offen) liegen Beschriftung, Breite, Zeitskala und in der Mitarbeiteransicht Balkenaufbau und Reihenfolge.
+5. **Arbeitsfläche und Panel rechts**: Die Hinweise öffnen sich im Seitenpanel statt als Liste über dem Diagramm. Ein Klick auf einen Hinweis öffnet die Details des Arbeitsgangs.
+
+Weitere Punkte:
+
+- Ist/Ziel: Der ganze Kasten ist der Reiter, nicht nur das Wort (vorher 17 × 20 px). Bei gleichem Szenario auf beiden Seiten steht der nächste Schritt dabei („für einen Vergleich erst duplizieren“).
+- Vollbild: Die Schalter „Kennzahlen“, „Bedienelemente“ und „Vollbild beenden“ stehen im Kopf statt schwebend über den Knöpfen (U15 behoben). „Anpassen“ erscheint dort nur, wenn die Bedienelemente ausgeblendet sind.
+- Einzahl „1 Arbeitsgang“ in der Statuszeile (Teil von U14).
+- Klebende Leiste der Abhängigkeiten (Stationen, Bearbeitungsfrage) liegt unter dem Szenariokopf (CSS-Variable `--scenario-header-bottom`).
+
+Bewusst nicht umgesetzt (laut Bericht Stufe 2 und 3): Ein Menü „⋯“ mit Umbenennen und Löschen gibt es nicht; „Duplizieren“ bleibt bei Ist/Ziel, weil es das Ziel anlegt (E20). Ebenfalls offen: Szenarienliste (U25), Abhängigkeiten bei vielen Stationen (U24), U14, U16 und U17.
+
+## Ein offenes Szenario statt Reiter Ist/Ziel
+
+**E57 – offen (02.12.2026):** Vorschlag „Stufe 2“ aus der Oberflächenprüfung vom 02.12.2026 (U19). Statt zweier Reiter Ist/Ziel mit je einer Auswahlliste (F103, F110, F114, F115) gäbe es ein offenes Szenario, das immer das bearbeitete ist, dazu „Vergleichen mit [Szenario ▾]“ für eine schreibgeschützte Referenz. Das ändert verbindliche Anforderungen und wird erst nach Entscheidung des Nutzers umgesetzt.
+
+## Importiertes Ausgangsszenario schützen
+
+**E58 – offen (02.12.2026):** Ohne Vergleich wird das Ist bearbeitet. Wer nach dem Import gleich verschiebt, ändert also das importierte Ausgangsszenario (U19). Frage an den Nutzer: Soll ein importiertes Szenario geschützt werden, etwa durch eine Rückfrage „Kopie anlegen?“ beim ersten Bearbeiten? Das wäre eine neue fachliche Anforderung.

@@ -795,10 +795,34 @@ Getroffen im Rahmen der Entwicklung. Präzisieren P1, P3 und die offenen Punkte 
 
 | ID | Verbindliche Entscheidung | Umsetzungshinweis |
 |---|---|---|
-| F141 | Je Arbeitsgang lässt sich festlegen, welche (anonymisierten) Mitarbeiter ihn ausführen können (E51). Leer = jeder. Die Zuordnung eines nicht qualifizierten Mitarbeiters erfolgt nur nach Rückfrage und bleibt als Warnung sichtbar. Die Optimierung (E43) hält sich daran. | Optionale Importspalte „Qualifiziert“ („1; 8; 12“), in Detailpanel und Tabelle per Ankreuzen änderbar; Kennzeichnung in der Mitarbeiterauswahl; Excel-Export mit Spalte. |
+| F141 | Je Arbeitsgang lässt sich festlegen, welche (anonymisierten) Mitarbeiter ihn ausführen können (E51). Leer = jeder. Die Zuordnung eines nicht qualifizierten Mitarbeiters erfolgt nur nach Rückfrage und bleibt als Warnung sichtbar. Die Optimierung (E43) hält sich daran. | Seit F143 als Qualifikationsmatrix mit Stufen; die Spalte „Qualifiziert“ entfällt. Kennzeichnung in der Mitarbeiterauswahl. |
 
 ## 48 · Verteilungsvorschlag (10.11.2026)
 
 | ID | Verbindliche Entscheidung | Umsetzungshinweis |
 |---|---|---|
 | F142 | Die App schlägt für eine Station eine Verteilung der Arbeitsgänge auf ihre Mitarbeiter samt Reihenfolge vor (E43). Ziel wählbar: kleinste Stationshöhe oder möglichst wenige Mitarbeiter unter Takt. Qualifikation (F141), Vorgänger und gemeinsame Arbeitsgänge (F140) werden eingehalten. | Schaltfläche „Verteilung vorschlagen“, Rechnung im Browser im Hintergrund mit Fortschritt und Abbrechen; Ergebnis vorher/nachher und als neues Szenario im Ist/Ziel-Vergleich. Algorithmus statt KI, reproduzierbar. Rechenregeln: docs/RECHENREGELN.md, Abschnitt 6d. |
+
+## 49 · Qualifikationsstufen (10.11.2026)
+
+| ID | Verbindliche Entscheidung | Umsetzungshinweis |
+|---|---|---|
+| F143 | Die Qualifikation je Arbeitsgang wird als Matrix mit einer Stufe je Mitarbeiter gepflegt (E53): 0 keine Qualifizierung, 1 unter Anleitung, 2 selbstständig, 3 kann andere anlernen. Qualifiziert sind nur Stufe 2 und 3; Stufe 0 und 1 werden nicht eingeplant und von Hand nur nach Rückfrage zugeordnet. Leere Zellen werden hervorgehoben und als 0 gewertet. „Ohne Qualifizierung möglich“ erlaubt jedem den Arbeitsgang. | Importspalten „Ohne Qualifizierung möglich“ (ja/nein) und je Mitarbeiter „Mitarbeiter N“ (docs/IMPORTTEMPLATE.md); in Tabelle und Detailpanel je Mitarbeiter Stufe 0–3 wählbar; Excel-Export mit Matrix. |
+
+## 50 · Abhängigkeiten grafisch pflegen (01.12.2026)
+
+| ID | Verbindliche Entscheidung | Umsetzungshinweis |
+|---|---|---|
+| F144 | Die Vorgänger eines Szenarios lassen sich je Station grafisch pflegen (E54): Arbeitsgänge in Stufen nach dem längsten Vorgängerpfad, Pfeile für „muss vorher fertig sein“. Vorgänger werden per Klick gesetzt und entfernt; Kreise werden verhindert (E3). Überflüssige Pfeile werden gekennzeichnet und lassen sich in einem Schritt entfernen. Nur Vorgänger derselben Station werden bearbeitet (E1a); Vorgänger anderer Stationen erscheinen als Hinweis. | Eigene Seite „Abhängigkeiten“ neben Diagramm und Tabelle, erreichbar aus beiden. Änderungen wie in Tabelle und Detailpanel: Sofortspeichern, Rückgängig, Szenariosperre (E27). Keine Datenbankänderung. |
+
+## 51 · Navigation im Szenario (02.12.2026)
+
+| ID | Verbindliche Entscheidung | Umsetzungshinweis |
+|---|---|---|
+| F145 | Im geöffneten Szenario stehen dessen Ansichten Diagramm, Tabelle und Abhängigkeiten als Reiter im Szenariokopf, der beim Scrollen sichtbar bleibt (E55, geändert durch E56). Der Vergleich (F122) ist im Diagramm ein Schalter neben Ist/Ziel („Vergleich“ / „Vergleich beenden“); ein Klick auf den Reiter Ist bzw. Ziel beendet ihn ebenfalls. Die Personalplanung (F133) hat vorerst keinen Einstieg in der Oberfläche. | Linkziele allein aus der Adresse; Tabelle und Abhängigkeiten zeigen das bearbeitete Szenario und kehren zur vorherigen Diagrammansicht zurück, auch in den Vergleich (F132). Seite `/personalplanung` bleibt bestehen. |
+
+## 52 · Seitenaufbau nach Ebenen (02.12.2026)
+
+| ID | Verbindliche Entscheidung | Umsetzungshinweis |
+|---|---|---|
+| F146 | Szenarioseiten sind in feste Ebenen gegliedert (E56): Kopfleiste (Szenarioliste), Szenariokopf (Pfad, Name, Speicherstatus, Rückgängig, Ansichten, Hauptaktion, Export; auf Diagramm, Tabelle und Abhängigkeiten gleich), Ergebnis (Kennzahlen mit änderbarem Takt und Zuschlag, eine Statuszeile für Unvollständiges, Konflikte und Hinweise), Ansichtsleiste (nur Schalter der Ansicht, Darstellungsregler aufklappbar), Arbeitsfläche mit Panel rechts (Details, Hinweise, Verteilungsvorschlag). | Je Bereich genau eine hervorgehobene Aktion. Gleiche Information steht an genau einer Stelle; Unvollständig-Markierung an den betroffenen Kennzahlen bleibt (P4, UI-7.3). |

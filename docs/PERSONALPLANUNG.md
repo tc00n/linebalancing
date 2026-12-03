@@ -31,7 +31,7 @@ Excel-Formeln werden grundsätzlich über gespeicherte Ergebnisse gelesen. Ausna
 
 ## Oberfläche und Speicherung
 
-Eigene geschützte Seite: /personalplanung. Erreichbar über Navigation, Szenarioliste und „Personalabgleich“ aus dem Diagramm. Szenarioauswahl, Planungsauswahl, Excel-Vorschau und ausdrückliches Speichern neuer Referenzstände. Identische Dateien werden je Projekt über den SHA-256-Dateihash nicht doppelt gespeichert.
+Eigene geschützte Seite: /personalplanung. Erreichbar über Navigation, Szenarioliste und „Personalabgleich“ aus dem Diagramm. Szenarioauswahl, Planungsauswahl, Excel-Vorschau und ausdrückliches Speichern neuer Referenzstände. Identische Dateien werden je Projekt über den SHA-256-Dateihash nicht doppelt gespeichert. **Seit 02.12.2026 (E55) ohne Einstieg in der Oberfläche;** die Seite ist nur noch über `/personalplanung?szenario=…` erreichbar.
 
 Personalplanung wird projektbezogen in staffing_plans gespeichert, mit RLS und kontrollierter Importfunktion. Bestätigte Owner und Editoren mit aktueller Projektfreigabe können importieren und lesen. Direkte INSERT/UPDATE/DELETE-Rechte sind entzogen; bestehende Referenzstände werden nicht überschrieben. Auch bei Ausfall der Verbindung darf kein Speichern als erfolgreich erscheinen.
 
