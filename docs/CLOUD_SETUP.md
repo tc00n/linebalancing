@@ -5,6 +5,7 @@ Stand: 26.10.2026. Gemeinsamer Arbeitsstand fuer Codex und Claude; verbindliche 
 ## Produktivbetrieb auf Vercel (26.10.2026)
 
 - Produktiv-App: https://linebalancing.vercel.app, Region `fra1`. Vercel baut jeden Push auf `main` automatisch über die GitHub-Verknüpfung.
+- Push (Stand 03.12.2026): Das Repository gehört dem GitHub-Konto `tc00n`. Auf dem Entwicklungsrechner ist zusätzlich `timkuhn-neonex` angemeldet und aktiv, hat aber keine Schreibrechte (Fehler 403). Gepusht wird einmalig mit dem in `gh` angemeldeten Konto `tc00n`, ohne das aktive Konto umzustellen.
 - Umgebungsvariablen in Vercel (Production und Preview): nur `NEXT_PUBLIC_SUPABASE_URL` und `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Keine Datenbank-URL, kein Secret-/Service-Role-Key. Die Werte werden beim Build eingesetzt; nach einer Änderung ist ein Redeploy nötig.
 - Fehlen die Werte, ist der Build trotzdem erfolgreich, aber jede Seite liefert 500, weil `src/proxy.ts` bei jeder Anfrage `supabaseConfig()` aufruft. So war es bis zum 26.10.2026; vom Nutzer behoben.
 - Supabase Authentication → URL Configuration: `https://linebalancing.vercel.app/auth/callback` als Redirect-URL eingetragen (vom Nutzer gemeldet).
