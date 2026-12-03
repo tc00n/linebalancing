@@ -321,6 +321,7 @@ Behoben sind U18–U23 und U15. Geprüft: Typprüfung, ESLint, 245 Unit-Tests un
 Stand 02.12.2026, E49 nachgebessert: Die Arbeitsfolge je Mitarbeiter (Excel) druckt mit Tabellenraster. Jede Zelle von Kopfzeile und Arbeitsgängen hat einen dünnen grauen Rand, auf der Gesamtliste und auf jedem Mitarbeiterblatt. Unit-Test ergänzt; Export-Tests grün; Datei über die Oberfläche heruntergeladen und geprüft. Nicht committet.
 
 Stand 03.12.2026, Auslieferung im Wartungsfenster (nach Freigabe des Nutzers):
+
 - Live sind das Next.js-Sicherheitsupdate 16.4.6, die Qualifikationsstufen (E53), die Seite Abhängigkeiten (E54) und der neue Seitenaufbau (E55, E56).
 - Die Migration `202611100003_qualification_levels.sql` wurde um 09:35 angewendet, direkt danach folgte der Push. Ab 09:37 war der neue Stand auf Vercel live. Damit ist T3 aus dem Marktreife-Bericht für E53 erledigt; die dauerhafte Kopplung von Migration und Auslieferung bleibt offen.
 - Vorher geprüft: Typprüfung, ESLint, Formatprüfung, 246 Unit-Tests, 20 Browsertests, 5 Anmeldetests und Produktions-Build.
