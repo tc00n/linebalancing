@@ -56,7 +56,11 @@ async function leaveScenario(page: Page) {
   const released = page.waitForResponse((r) =>
     r.url().includes("/rpc/release_scenario_lock"),
   );
-  await page.getByRole("link", { name: "Szenarien", exact: true }).click();
+  // E56: „Szenarien“ steht auch im Pfad des Szenariokopfs; hier die Hauptnavigation.
+  await page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByRole("link", { name: "Szenarien", exact: true })
+    .click();
   expect((await released).ok()).toBe(true);
 }
 test.beforeEach(async ({ page }) => {

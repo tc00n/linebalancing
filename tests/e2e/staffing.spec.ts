@@ -6,10 +6,12 @@ test("Personalplanung importieren und gleichen Stationsumfang vergleichen", asyn
   page,
 }) => {
   await importExample(page);
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: "Personalplanung", exact: true })
-    .click();
+  // E55: Die Personalplanung hat vorerst keinen Einstieg; die Seite bleibt über die Adresse erreichbar.
+  await expect(
+    page.getByRole("link", { name: "Personalplanung", exact: true }),
+  ).toHaveCount(0);
+  const id = new URL(page.url()).searchParams.get("ist")!;
+  await page.goto("/personalplanung?szenario=" + id);
   await expect(
     page.getByRole("heading", { name: "Personalplanung", exact: true }),
   ).toBeVisible();

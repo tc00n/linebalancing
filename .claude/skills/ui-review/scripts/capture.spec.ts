@@ -131,10 +131,9 @@ async function duplicate(page: Page) {
 }
 
 async function importStaffing(page: Page) {
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: "Personalplanung", exact: true })
-    .click();
+  // E55: kein Einstieg mehr in der Oberfläche, Seite nur über die Adresse.
+  const id = new URL(page.url()).searchParams.get("ist")!;
+  await page.goto("/personalplanung?szenario=" + id);
   await page.getByLabel("Personalplanung (.xlsx)").setInputFiles({
     name: "Personalplanung Test.xlsx",
     mimeType: XLSX_MIME,
@@ -239,14 +238,15 @@ const VIEWS: View[] = [
     name: "vergleich",
     open: async (p, url) => {
       await p.goto(url);
-      await p.getByRole("button", { name: "Vergleich" }).click();
+      // E56: Vergleich als Schalter im Szenariokopf.
+      await p.getByRole("button", { name: "Vergleich", exact: true }).click();
       await expect(
         p.getByRole("region", { name: "Ist", exact: true }),
       ).toBeVisible();
     },
     after: async (p) => {
-      // Vergleich wieder ausschalten, falls die Einstellung gespeichert wird.
-      const b = p.getByRole("button", { name: "Vergleich" });
+      // Vergleich wieder beenden, falls die Einstellung gespeichert wird.
+      const b = p.getByRole("button", { name: "Vergleich beenden" });
       if (await b.count()) await b.click();
     },
   },
@@ -265,11 +265,9 @@ const VIEWS: View[] = [
   {
     name: "personalplanung",
     open: async (p, url) => {
-      await p.goto(url);
-      await p
-        .getByRole("main")
-        .getByRole("link", { name: "Personalplanung", exact: true })
-        .click();
+      // E55: kein Einstieg mehr in der Oberfläche, Seite nur über die Adresse.
+      const id = new URL(url, "http://x").searchParams.get("ist")!;
+      await p.goto("/personalplanung?szenario=" + id);
       await expect(
         p.getByRole("heading", { name: "Personalplanung", exact: true }),
       ).toBeVisible();

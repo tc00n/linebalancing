@@ -74,7 +74,7 @@ test("Arbeitsgänge in der Tabellenansicht bearbeiten (F132)", async ({
   });
 
   // Diagramm zeigt denselben gespeicherten Stand.
-  await page.getByRole("link", { name: "Zum Diagramm" }).click();
+  await page.getByRole("link", { name: "Diagramm", exact: true }).click();
   await expect(page).toHaveURL(/\/szenario\?ist=/);
   const t17 = page.getByLabel("Station T17");
   await expect(t17.getByLabel(/^Mitarbeiter 2:/)).toHaveAttribute(

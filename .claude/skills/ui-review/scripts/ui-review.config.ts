@@ -12,7 +12,8 @@ const port = 3210;
 
 export default defineConfig({
   testDir: __dirname,
-  testMatch: "capture.spec.ts",
+  // capture: Ansichten × Auflösungen; flows: Abläufe (siehe Kopf der Dateien).
+  testMatch: ["capture.spec.ts", "flows.spec.ts"],
   outputDir: resolve(
     process.env.UI_REVIEW_OUT ?? resolve(tmpdir(), "linebalancing-ui-review"),
     "playwright",

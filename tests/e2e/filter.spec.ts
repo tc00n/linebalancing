@@ -40,6 +40,8 @@ test("Suchen, filtern, an Fenster anpassen und Vollbild", async ({
   await expect(page.getByText(/Gefilterte Ansicht/)).toHaveCount(0);
 
   // Backlog/F98: an Fenster anpassen verbreitert die Spuren; Einstellung bleibt je Gerät (E16).
+  // E56: Die Regler stehen unter „Darstellung“.
+  await page.getByRole("button", { name: "Darstellung" }).click();
   const width = page.getByRole("slider", { name: "Breite" });
   // Nach dem automatischen Einpassen bewusst schmaler stellen.
   await width.focus();
@@ -55,6 +57,7 @@ test("Suchen, filtern, an Fenster anpassen und Vollbild", async ({
     fullPage: true,
   });
   await page.reload();
+  await page.getByRole("button", { name: "Darstellung" }).click();
   await expect(page.getByRole("slider", { name: "Breite" })).toHaveAttribute(
     "aria-valuenow",
     fitted!,

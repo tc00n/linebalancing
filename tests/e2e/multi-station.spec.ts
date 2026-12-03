@@ -26,7 +26,7 @@ test("Mitarbeiter übernimmt Arbeitsgänge an einer weiteren Station (E40)", asy
     "3,00 – 3,76",
   );
 
-  await page.getByRole("link", { name: "Zum Diagramm" }).click();
+  await page.getByRole("link", { name: "Diagramm", exact: true }).click();
   // Spurbeschriftungen stehen in der Stationsansicht (E45). Die verlassene Tabelle
   // bleibt kurz im Speicher und trägt dieselbe Beschriftung, daher über die Region.
   const t18 = page.getByRole("region", { name: "Station T18" });

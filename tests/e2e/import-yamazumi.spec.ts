@@ -42,6 +42,8 @@ test("Excel importieren, korrigieren und als Yamazumi anzeigen", async ({
   await expect(page.getByText("6,50 min", { exact: true })).toBeVisible();
   await expect(page.getByText("Ergebnis unvollständig")).toBeVisible();
   await expect(page.getByLabel("Station T17")).toContainText("4,85");
+  // E56: Die Regler stehen unter „Darstellung“.
+  await page.getByRole("button", { name: "Darstellung" }).click();
   for (const name of ["Breite", "Zeitskala"]) {
     const box = await page.getByRole("slider", { name }).boundingBox();
     expect(box?.width, `Regler ${name} sichtbar`).toBeGreaterThan(0);

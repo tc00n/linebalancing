@@ -74,6 +74,8 @@ test("Mitarbeiteransicht: Balken je Mitarbeiter, Umzuordnen per Ziehen, Sortieru
 
   // Reihenfolge nach Belegung: Mitarbeiter 2 (4,50) vor Mitarbeiter 1 (2,76).
   const bars = page.getByRole("region", { name: /^Balken / });
+  // E56: Balkenaufbau, Reihenfolge und Regler stehen unter „Darstellung“.
+  await page.getByRole("button", { name: "Darstellung" }).click();
   await expect(bars.first()).toHaveAccessibleName("Balken Mitarbeiter 1");
   await page
     .getByRole("group", { name: "Reihenfolge" })
@@ -126,7 +128,7 @@ test("Mitarbeiteransicht im Ist/Ziel-Vergleich mit Leerplatz für fehlende Mitar
     .getByRole("group", { name: "Ansicht" })
     .getByRole("button", { name: "Mitarbeiter" })
     .click();
-  await page.getByRole("button", { name: "Vergleich" }).click();
+  await page.getByRole("button", { name: "Vergleich", exact: true }).click();
 
   const ist = page.getByRole("region", { name: "Ist", exact: true });
   const ziel = page.getByRole("region", { name: "Ziel", exact: true });

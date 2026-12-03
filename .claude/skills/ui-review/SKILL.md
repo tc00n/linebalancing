@@ -11,6 +11,7 @@ Der Nutzer ist fachlich (Arbeitsvorbereitung/Projektleitung), kein Entwickler. B
 
 ## Abgrenzung
 
+- **Anforderungen:** [references/anforderungen.md](references/anforderungen.md) ist die Umkehrung dieser Prüfung – die Vorgaben, die eine Oberfläche beim Bauen erfüllen muss (UI-1.1 … UI-13.4, mit Muss/Soll und Prüfart). Befunde nennen die verletzte Anforderung (z. B. „U3 · verletzt UI-9.2“). Der Katalog ist werkzeugunabhängig; für ein anderes Projekt die Projektwerte in Abschnitt 0 neu festlegen.
 - **`fullstack-review`** prüft Code, Datenbank, Sicherheit und Rechenkern. Dieser Skill prüft, was Anwender sehen und bedienen. Rechenwerte vergleichst du nur stichprobenhaft gegen die Erwartung (Beispiel E7), die Rechenlogik selbst prüfst du nicht.
 - **`frontend-design`** ist der Gestaltungsmaßstab (mit Projekthinweis: NEONEX Corporate Design E30 hat Vorrang). Lies dessen Projekthinweis, bevor du Gestaltung bewertest. Für Diagramme und Tabellen zusätzlich den Skill `dataviz` als Maßstab heranziehen.
 - **Modern** heißt hier: aufgeräumt, einheitlich und hochwertig innerhalb des Corporate Design – kein neuer Look. Abschnitt 12 der Checkliste.
@@ -52,7 +53,17 @@ Das Skript startet die App im lokalen Modus (Port 3210), importiert das kleine B
 - Tastaturdurchlauf: Anzahl erreichbarer Elemente und Elemente ohne sichtbaren Fokus,
 - Gestaltung (außerhalb des Diagramms): Browser-Standardelemente (Auswahllisten, Optionsfelder, Datei-Auswahl, Aufklapper), Anzahl Schriftgrößen, Schriftfamilien, Textfarben, Eckenradien und Schatten, Knopfstile – und seitenübergreifend gleich beschriftete Knöpfe in verschiedenen Stilen.
 
-Ergebnis: `ergebnis.md` (Übersicht) und `ergebnis.json` in `%TEMP%\linebalancing-ui-review\`, Bilder im Unterordner `bilder\`; der genaue Pfad steht oben in `ergebnis.md`. Anderer Ort über die Umgebungsvariable `UI_REVIEW_OUT`. Laufzeit einige Minuten – im Hintergrund starten und währenddessen mit Schritt 3 beginnen. Bricht eine Ansicht ab, steht das im Ergebnis; der Rest läuft weiter.
+Im selben Lauf spielt `scripts/flows.spec.ts` die wichtigsten Abläufe durch und fotografiert jeden Zwischenstand (Bilder `ablauf-*.png`, Protokoll `ablauf.md`):
+
+- Leerzustand der Szenarienliste, falsche Importdatei, ungültige Takt-Eingabe („abc“, „1.5“), Suche ohne Treffer, Filter;
+- Hover, Ziehen mit Rückfrage bei verletzten Vorgängern (Dialog, Abbrechen), Verschieben und Rückgängig, Detailpanel auf dem Laptop, Hinweise;
+- Export-Menü, Diagramm als PNG und Arbeitsfolge als Excel (Dateien als `export-*` im Ergebnisordner, zum Ansehen bzw. Öffnen);
+- Qualifikation ankreuzen, Rückfrage bei nicht qualifiziertem Mitarbeiter, Warnung in Tabelle und Diagramm, Verteilungsvorschlag mit Ergebnis und Vergleich;
+- Sonderfälle Prozesszeit (hält Station / hält nicht) und gemeinsame Arbeitsgänge in Stations-, Mitarbeiter- und Tabellenansicht.
+
+Jeder Schritt ist einzeln abgesichert. Schlägt einer fehl, steht „SCHRITT FEHLGESCHLAGEN“ mit Bild `ablauf-fehler-*.png` in `ablauf.md`, die übrigen laufen weiter. Ein fehlgeschlagener Schritt ist zuerst auf Ursache im Skript zu prüfen (geänderte Beschriftung), erst dann ein möglicher Befund.
+
+Ergebnis: `ergebnis.md` (Übersicht), `ergebnis.json` und `ablauf.md` in `%TEMP%\linebalancing-ui-review\`, Bilder im Unterordner `bilder\`; der genaue Pfad steht oben in `ergebnis.md`. Anderer Ort über die Umgebungsvariable `UI_REVIEW_OUT`. Laufzeit einige Minuten – im Hintergrund starten und währenddessen mit Schritt 3 beginnen. Bricht eine Ansicht ab, steht das im Ergebnis; der Rest läuft weiter.
 
 Die Messwerte sind **Hinweise, keine Befunde.** Jeden Auffälligen Wert im Bild nachsehen: Ein Dezimalpunkt in einer Arbeitsgang-ID ist kein Fehler, ein Überlauf in einer bewusst scrollbaren Tabelle auch nicht.
 
@@ -60,7 +71,7 @@ Die Messwerte sind **Hinweise, keine Befunde.** Jeden Auffälligen Wert im Bild 
 
 Sieh dir **jedes** Bildschirmfoto mit dem Read-Werkzeug an – das ist der Kern der Prüfung, kein optionaler Schritt. Arbeite dabei die Bereiche in [references/checkliste.md](references/checkliste.md) ab; lies dort den jeweiligen Abschnitt, bevor du ihn prüfst.
 
-Für Abläufe, die der automatische Lauf nicht abdeckt (Ziehen mit Rückfrage, Rückgängig/Wiederholen, Export-Dateien öffnen, Fehlerzustände, Sperre), schreibe kurze Playwright-Skripte im Scratchpad oder ergänze sie temporär im Skill-Ordner und nutze die Hilfen aus `tests/e2e/fixtures.ts` und `tests/e2e/staffing-fixture.ts`. Bedienelemente über Rolle und Namen ansprechen wie in den vorhandenen Browsertests.
+Für Abläufe, die auch `flows.spec.ts` nicht abdeckt (z. B. Szenariosperre, Löschen, Rollen, PDF-Export, Verteilungsvorschlag mit großer Linie), schreibe kurze Playwright-Skripte im Scratchpad oder ergänze sie temporär im Skill-Ordner und nutze die Hilfen aus `tests/e2e/fixtures.ts` und `tests/e2e/staffing-fixture.ts`. Bedienelemente über Rolle und Namen ansprechen wie in den vorhandenen Browsertests.
 
 Vorgehen je Verdacht:
 

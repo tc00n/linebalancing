@@ -65,13 +65,18 @@ export function NumberSetting(props: {
   value: number;
   onCommit: (value: number) => string | null;
   disabled?: boolean;
+  /** Beschriftung nur für Screenreader, z. B. wenn sie schon als Kennzahl darübersteht. */
+  hideLabel?: boolean;
+  inputClassName?: string;
 }) {
   const shown = formatMinutes(props.value);
   const [error, setError] = useState<string | null>(null);
   const messageId = useId();
   return (
     <label className="relative flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">{props.label}</span>
+      <span className={props.hideLabel ? "sr-only" : "text-muted-foreground"}>
+        {props.label}
+      </span>
       <Input
         key={shown}
         defaultValue={shown}
@@ -79,7 +84,7 @@ export function NumberSetting(props: {
         aria-invalid={error !== null}
         aria-describedby={error ? messageId : undefined}
         disabled={props.disabled}
-        className="h-8 w-20 tabular-nums"
+        className={props.inputClassName ?? "h-8 w-20 tabular-nums"}
         onBlur={(e) => {
           const parsed = parseGermanNumber(e.target.value);
           // U7: Ungültiges nicht stillschweigend verwerfen, sondern sagen, was fehlt.
@@ -103,7 +108,7 @@ export function NumberSetting(props: {
         <span
           id={messageId}
           role="alert"
-          className="absolute top-full right-0 z-30 mt-1 w-max max-w-64 rounded-md border border-destructive/30 bg-white px-2 py-1 text-xs text-destructive shadow-nx-sm"
+          className={`absolute top-full ${props.hideLabel ? "left-0" : "right-0"} z-30 mt-1 w-max max-w-64 rounded-md border border-destructive/30 bg-white px-2 py-1 text-xs text-destructive shadow-nx-sm`}
         >
           Nicht übernommen, es gilt weiter {shown}. {error}
         </span>

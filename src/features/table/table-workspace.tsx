@@ -1,18 +1,11 @@
 "use client";
 import { useScenarioRepository } from "@/features/projects/use-scenario-repository";
 
-import {
-  BarChart3Icon,
-  Redo2Icon,
-  Undo2Icon,
-  XCircleIcon,
-  XIcon,
-} from "lucide-react";
+import { XCircleIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { type StoredScenario } from "@/data/scenarioRepository";
 import { evaluateScenario } from "@/domain/calc/evaluate";
 import {
@@ -27,7 +20,7 @@ import { createScenarioView } from "@/features/workspace/scenario-view";
 import { useScenarioEditor } from "@/features/workspace/use-scenario-editor";
 import { LockNotice, useLockFollowUp } from "@/features/workspace/lock-notice";
 import { useScenarioLock } from "@/features/workspace/use-scenario-lock";
-import { SaveIndicator } from "@/features/workspace/workspace-controls";
+import { ScenarioHeader } from "@/features/workspace/scenario-header";
 import { formatDateTime } from "@/lib/format";
 import { StepTable } from "./step-table";
 
@@ -37,8 +30,7 @@ export function TableWorkspace() {
   const [loadError, setLoadError] = useState("");
   const search = useSearchParams();
   const id = search.get("id");
-  // Rückweg zur vorherigen Diagrammansicht (Ist/Ziel/Vergleich).
-  const back = search.get("von") ?? (id ? `ist=${id}` : "");
+  // Den Rückweg zur Diagrammansicht (`von`) baut die Kopfleiste (E55, view-links.ts).
   const [loaded, setLoaded] = useState<{
     id: string;
     scenario: StoredScenario | null;
@@ -92,7 +84,6 @@ export function TableWorkspace() {
       // Neuer gespeicherter Stand (z. B. aus dem Diagramm) baut den Bearbeitungszustand neu auf.
       key={`${loaded.scenario.id}:${loaded.scenario.updatedAt}`}
       scenario={loaded.scenario}
-      back={back}
       reload={() => setReloads((n) => n + 1)}
     />
   );
@@ -100,7 +91,6 @@ export function TableWorkspace() {
 
 function ScenarioTable(props: {
   scenario: StoredScenario;
-  back: string;
   reload: () => void;
 }) {
   // E27: dieselbe Sperre wie im Diagramm dieses Tabs; ohne Sperre schreibgeschützt (F51).
@@ -145,64 +135,42 @@ function ScenarioTable(props: {
         s.description.toLocaleLowerCase("de").includes(needle)),
   );
 
+  const stand = `${formatDateTime(editor.updatedAt)}${
+    editor.updatedByLabel ? ` von ${editor.updatedByLabel}` : ""
+  }`;
+
   return (
-    <div className="flex flex-col gap-4 p-4 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="text-2xl font-semibold">{props.scenario.name}</h1>
-            <span className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium">
-              Tabelle
-            </span>
-            <SaveIndicator status={editor.saveStatus} />
-            <div className="flex gap-1">
-              <Button
-                variant="outline"
-                size="icon-sm"
-                onClick={editor.undo}
-                disabled={!editor.canUndo}
-                aria-label="Rückgängig"
-                title="Rückgängig (Strg+Z)"
-              >
-                <Undo2Icon />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                onClick={editor.redo}
-                disabled={!editor.canRedo}
-                aria-label="Wiederholen"
-                title="Wiederholen (Strg+Y)"
-              >
-                <Redo2Icon />
-              </Button>
-            </div>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Variante {props.scenario.variantName} · zuletzt geändert{" "}
-            {formatDateTime(editor.updatedAt)}{" "}
-            {editor.updatedByLabel && `von ${editor.updatedByLabel}`}
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <div className="flex flex-col gap-3 px-4 pb-4 sm:px-6">
+      {/* E56: derselbe Szenariokopf wie im Diagramm; Export an derselben Stelle. */}
+      <ScenarioHeader
+        name={props.scenario.name}
+        variantName={props.scenario.variantName}
+        changed={`zuletzt geändert ${stand}`}
+        origin={
+          props.scenario.copiedFrom
+            ? `Kopie von ${props.scenario.copiedFrom}`
+            : `aus ${props.scenario.sourceFilename}`
+        }
+        saveStatus={editor.saveStatus}
+        canUndo={editor.canUndo}
+        canRedo={editor.canRedo}
+        onUndo={editor.undo}
+        onRedo={editor.redo}
+        actions={
           <ExportMenu
             view={view}
             scenarioName={props.scenario.name}
-            stand={`${formatDateTime(editor.updatedAt)}${
-              editor.updatedByLabel ? ` von ${editor.updatedByLabel}` : ""
-            }`}
+            stand={stand}
           />
-          <Link
-            href={`/szenario?${props.back}`}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            <BarChart3Icon data-icon="inline-start" />
-            Zum Diagramm
-          </Link>
-        </div>
-      </div>
+        }
+      />
 
-      <KpiBar view={view} />
+      <KpiBar
+        view={view}
+        onApply={editor.apply}
+        readOnly={readOnly}
+        assignHint="Zuordnen in der Spalte Mitarbeiter."
+      />
 
       <LockNotice lock={lock} onReload={props.reload} />
 

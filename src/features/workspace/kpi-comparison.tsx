@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { roundHalfUp, roundPercent } from "@/domain/calc/rounding";
 import { formatMinutes, formatPercent } from "@/lib/format";
 import type { ScenarioView } from "./scenario-view";
@@ -21,12 +22,15 @@ export function KpiComparison(props: {
   ist: ScenarioView;
   ziel: ScenarioView;
   movedCount: number;
+  /** E56: Takt und Zuschlag des Ziels und Statuszeile unter der Tabelle. */
+  footer?: ReactNode;
 }) {
   const k = (v: ScenarioView) => v.result.kpis;
   const maxUtil = (v: ScenarioView) =>
     Math.max(0, ...v.result.stations.map((s) => s.stationUtilization));
   const overloaded = (v: ScenarioView) =>
     v.result.stations.filter((s) => s.overTakt).length;
+  const incomplete = k(props.ist).incomplete || k(props.ziel).incomplete;
 
   const rows: Row[] = [
     {
@@ -146,16 +150,22 @@ export function KpiComparison(props: {
           ))}
         </tbody>
       </table>
-      {(k(props.ist).incomplete || k(props.ziel).incomplete) && (
-        <p className="border-t px-3 py-1.5 text-xs text-warning-strong">
-          Unvollständig: Arbeitsgänge ohne Mitarbeiter sind in den Kennzahlen
-          nicht enthalten
-          {k(props.ist).incomplete &&
-            ` (Ist: ${k(props.ist).unassignedStepCount})`}
-          {k(props.ziel).incomplete &&
-            ` (Ziel: ${k(props.ziel).unassignedStepCount})`}
-          .
-        </p>
+      {/* E56: Hinweis und Fußzeile in einer Zeile, damit die Diagramme früh beginnen (U4). */}
+      {(incomplete || props.footer) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t px-3 py-1.5">
+          {incomplete && (
+            <p className="text-xs text-warning-strong">
+              Unvollständig: Arbeitsgänge ohne Mitarbeiter sind in den
+              Kennzahlen nicht enthalten
+              {k(props.ist).incomplete &&
+                ` (Ist: ${k(props.ist).unassignedStepCount})`}
+              {k(props.ziel).incomplete &&
+                ` (Ziel: ${k(props.ziel).unassignedStepCount})`}
+              .
+            </p>
+          )}
+          {props.footer}
+        </div>
       )}
     </div>
   );

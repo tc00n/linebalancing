@@ -40,7 +40,7 @@ test("Ziel duplizieren, umverteilen und mit dem Ist vergleichen", async ({
   await page.keyboard.press("Escape");
 
   // F122: Vergleich mit zwei Diagrammen, Ist schreibgeschützt (F118).
-  await page.getByRole("button", { name: "Vergleich" }).click();
+  await page.getByRole("button", { name: "Vergleich", exact: true }).click();
   const ist = page.getByRole("region", { name: "Ist", exact: true });
   const ziel = page.getByRole("region", { name: "Ziel", exact: true });
   await expect(ist).toContainText("schreibgeschützt");
@@ -86,6 +86,30 @@ test("Ziel duplizieren, umverteilen und mit dem Ist vergleichen", async ({
   await expect(
     page.getByRole("table", { name: "Kennzahlen Ist und Ziel" }),
   ).toBeVisible();
+
+  // E56: Der Vergleich ist ein Schalter im Szenariokopf, eingeschaltet „Vergleich beenden“.
+  // Ein Reiter Ist/Ziel beendet ihn ebenfalls (E55).
+  await page.getByRole("tab", { name: "Ist", exact: true }).click();
+  await expect(page).not.toHaveURL(/vergleich=1/);
+  await expect(
+    page.getByRole("table", { name: "Kennzahlen Ist und Ziel" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Vergleich", exact: true }).click();
+  await expect(page).toHaveURL(/vergleich=1/);
+  // Aus der Tabelle führt „Diagramm“ zurück in den Vergleich.
+  const views = page.getByRole("navigation", { name: "Ansichten" });
+  await views.getByRole("link", { name: "Tabelle" }).click();
+  await expect(
+    page.getByText("bearbeitet als").filter({ visible: true }),
+  ).toContainText("Ziel");
+  await views.getByRole("link", { name: "Diagramm" }).click();
+  await expect(page).toHaveURL(/vergleich=1/);
+  await page.getByRole("button", { name: "Vergleich beenden" }).click();
+  // Zurück dorthin, wo der Vergleich begann: Reiter Ist.
+  await expect(page).not.toHaveURL(/vergleich=1/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Beispiel XT",
+  );
 });
 
 test("Ist und Ziel aus verschiedenen Varianten vergleichen (E48)", async ({
@@ -110,7 +134,7 @@ test("Ist und Ziel aus verschiedenen Varianten vergleichen (E48)", async ({
     page.getByText("Ist und Ziel stammen aus verschiedenen Varianten."),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Vergleich" }).click();
+  await page.getByRole("button", { name: "Vergleich", exact: true }).click();
   const ist = page.getByRole("region", { name: "Ist", exact: true });
   const ziel = page.getByRole("region", { name: "Ziel", exact: true });
   await expect(ist).toContainText("schreibgeschützt");

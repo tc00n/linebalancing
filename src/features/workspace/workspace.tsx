@@ -3,15 +3,14 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useScenarioRepository } from "@/features/projects/use-scenario-repository";
 
 import {
-  AlertTriangleIcon,
+  ChevronDownIcon,
   ExpandIcon,
   FilterIcon,
   InfoIcon,
   Maximize2Icon,
   Minimize2Icon,
-  Redo2Icon,
-  TableIcon,
-  Undo2Icon,
+  SlidersHorizontalIcon,
+  WandSparklesIcon,
   XCircleIcon,
   XIcon,
 } from "lucide-react";
@@ -19,6 +18,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -26,7 +26,14 @@ import {
   type UIEvent,
 } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   duplicateScenario,
@@ -67,22 +74,18 @@ import { ExportMenu } from "@/features/export/export-menu";
 import { OptimizeSheet } from "@/features/optimize/optimize-sheet";
 import { DetailPanel } from "./detail-panel";
 import { IssuesList } from "./issues-list";
-import { KpiBar } from "./kpi-bar";
+import { KpiBar, ResultStatus } from "./kpi-bar";
 import { FilterBar } from "./filter-bar";
 import { KpiComparison } from "./kpi-comparison";
 import { useViewSettings } from "./use-view-settings";
 import { InitialChartFit } from "./initial-chart-fit";
 import { ScenarioBar, type Side } from "./scenario-bar";
+import { ScenarioHeader } from "./scenario-header";
 import { createScenarioView, type ScenarioView } from "./scenario-view";
 import { useScenarioEditor } from "./use-scenario-editor";
 import { LockNotice, useLockFollowUp } from "./lock-notice";
 import { useScenarioLock } from "./use-scenario-lock";
-import {
-  Legend,
-  NumberSetting,
-  SaveIndicator,
-  ScaleSlider,
-} from "./workspace-controls";
+import { Legend, NumberSetting, ScaleSlider } from "./workspace-controls";
 
 interface Params {
   readonly ist: string | null;
@@ -313,6 +316,9 @@ function ScenarioWorkspace(props: {
     stepId: string;
   } | null>(null);
   const [showIssues, setShowIssues] = useState(false);
+  // E56: Darstellungsregler aufklappbar unter der Ansichtsleiste.
+  const [showDisplay, setShowDisplay] = useState(false);
+  const displayId = useId();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -662,124 +668,103 @@ function ScenarioWorkspace(props: {
       : view;
   const panelReadOnly = selected?.side === "ist" && compare && !sameScenario;
 
+  // E56: Ebene 3 (Ergebnis). Takt und Zuschlag stehen bei den Kennzahlen; im Vergleich unter
+  // der Vergleichstabelle für das Ziel, weil nur das Ziel bearbeitet wird (F118).
+  const showIssuesPanel = hideControls ? undefined : () => setShowIssues(true);
+  const assignHint =
+    "Schraffiert dargestellt; zuordnen per Klick auf den Arbeitsgang.";
+
   return (
     <div
       ref={fullscreenRef}
-      className={`flex flex-col gap-3 p-4 sm:px-6 ${
+      className={`flex flex-col gap-3 px-4 pb-4 sm:px-6 ${
         fullscreen ? "h-screen overflow-auto bg-background" : ""
       }`}
     >
-      {fullscreen && (
-        <div className="fixed top-3 right-3 z-50 flex gap-1 rounded-lg border bg-white p-1 shadow-nx">
-          <Button
-            variant={hideKpis ? "outline" : "secondary"}
-            size="sm"
-            onClick={() => setHideKpis((v) => !v)}
-            aria-pressed={!hideKpis}
-          >
-            Kennzahlen
-          </Button>
-          <Button
-            variant={hideControls ? "outline" : "secondary"}
-            size="sm"
-            onClick={() => setHideControls((v) => !v)}
-            aria-pressed={!hideControls}
-          >
-            Bedienelemente
-          </Button>
-          <Button variant="outline" size="sm" onClick={fitToWindow}>
-            <Maximize2Icon data-icon="inline-start" />
-            Anpassen
-          </Button>
-          <Button variant="outline" size="sm" onClick={toggleFullscreen}>
-            <Minimize2Icon data-icon="inline-start" />
-            Vollbild beenden
-          </Button>
-        </div>
-      )}
-      {/* G1: Ist/Ziel in der Titelzeile, damit das Diagramm auf dem Laptop früh beginnt. */}
-      <div className="flex flex-col gap-0.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {/* Links, damit das Detailpanel rechts Rückgängig/Wiederholen nicht verdeckt. */}
-          <h1 className="text-2xl font-semibold">{editable.name}</h1>
-          <SaveIndicator status={editor.saveStatus} />
-          <div className="flex gap-1">
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={editor.undo}
-              disabled={!editor.canUndo}
-              aria-label="Rückgängig"
-              title="Rückgängig (Strg+Z)"
-            >
-              <Undo2Icon />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              onClick={editor.redo}
-              disabled={!editor.canRedo}
-              aria-label="Wiederholen"
-              title="Wiederholen (Strg+Y)"
-            >
-              <Redo2Icon />
-            </Button>
-          </div>
-          {!hideControls && (
+      {/* E56: Ebene 2 – gemeinsamer Szenariokopf, bleibt beim Scrollen stehen. */}
+      <ScenarioHeader
+        name={editable.name}
+        variantName={editable.variantName}
+        changed={`zuletzt geändert ${stand}`}
+        origin={
+          editable.copiedFrom
+            ? `Kopie von ${editable.copiedFrom}`
+            : `aus ${editable.sourceFilename}`
+        }
+        saveStatus={editor.saveStatus}
+        canUndo={editor.canUndo}
+        canRedo={editor.canRedo}
+        onUndo={editor.undo}
+        onRedo={editor.redo}
+        fullscreen={fullscreen}
+        compact={fullscreen && hideControls}
+        actions={
+          fullscreen ? (
+            // U15: Vollbild-Schalter im Kopf statt schwebend über den Knöpfen.
             <>
-              <span className="mx-1 h-6 w-px bg-border" aria-hidden />
-              <ScenarioBar
-                choices={props.choices}
-                istId={props.ist.id}
-                zielId={props.ziel.id}
-                tab={params.tab}
-                compare={compare}
-                onTab={(tab) => props.navigate({ tab })}
-                onSelect={(side, id) =>
-                  props.navigate(side === "ist" ? { ist: id } : { ziel: id })
-                }
-                onToggleCompare={() => props.navigate({ compare: !compare })}
-                onDuplicate={duplicate}
-                onOptimize={() => setOptimizing(true)}
-              />
+              <Button
+                variant={hideKpis ? "outline" : "secondary"}
+                size="sm"
+                onClick={() => setHideKpis((v) => !v)}
+                aria-pressed={!hideKpis}
+              >
+                Kennzahlen
+              </Button>
+              <Button
+                variant={hideControls ? "outline" : "secondary"}
+                size="sm"
+                onClick={() => setHideControls((v) => !v)}
+                aria-pressed={!hideControls}
+              >
+                Bedienelemente
+              </Button>
+              {hideControls && (
+                <Button variant="outline" size="sm" onClick={fitToWindow}>
+                  <Maximize2Icon data-icon="inline-start" />
+                  Anpassen
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={toggleFullscreen}>
+                <Minimize2Icon data-icon="inline-start" />
+                Vollbild beenden
+              </Button>
             </>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3">
-          <p className="text-sm text-muted-foreground">
-            Variante {editable.variantName} ·{" "}
-            {editable.copiedFrom
-              ? `Kopie von ${editable.copiedFrom}`
-              : editable.sourceFilename}{" "}
-            · zuletzt geändert {formatDateTime(editor.updatedAt)}{" "}
-            {editor.updatedByLabel && `von ${editor.updatedByLabel}`}
-          </p>
-          {!fullscreen && (
-            <div className="ml-auto flex gap-1">
+          ) : (
+            <>
+              {/* E56: einzige hervorgehobene Aktion; legt ein neues Szenario an (E43). */}
+              <Button
+                onClick={() => setOptimizing(true)}
+                title="Arbeitsgänge einer Station automatisch verteilen; Ergebnis als neues Szenario"
+              >
+                <WandSparklesIcon data-icon="inline-start" />
+                Verteilung vorschlagen
+              </Button>
               <ExportMenu
                 view={view}
                 scenarioName={editable.name}
                 stand={stand}
                 chart={chartExport}
               />
-              <Link
-                href={"/personalplanung?szenario=" + editable.id}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                Personalplanung
-              </Link>
-              {/* F132: Tabellenansicht des bearbeiteten Szenarios; Rückweg zur aktuellen Ansicht. */}
-              <Link
-                href={`/szenario/tabelle?id=${editable.id}&von=${encodeURIComponent(toQuery(params))}`}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                <TableIcon data-icon="inline-start" />
-                Tabelle
-              </Link>
-            </div>
-          )}
-        </div>
-      </div>
+            </>
+          )
+        }
+        context={
+          <ScenarioBar
+            choices={props.choices}
+            istId={props.ist.id}
+            zielId={props.ziel.id}
+            tab={params.tab}
+            compare={compare}
+            // E55: Ein Reiter beendet den Vergleich; vorher blieb der Klick ohne sichtbare Wirkung.
+            onTab={(tab) => props.navigate({ tab, compare: false })}
+            onSelect={(side, id) =>
+              props.navigate(side === "ist" ? { ist: id } : { ziel: id })
+            }
+            onDuplicate={duplicate}
+            onToggleCompare={() => props.navigate({ compare: !compare })}
+          />
+        }
+      />
 
       {!hideKpis &&
         (comparison ? (
@@ -787,10 +772,50 @@ function ScenarioWorkspace(props: {
             ist={comparison.ist.view}
             ziel={view}
             movedCount={comparison.moved.size}
+            footer={
+              <ResultStatus
+                view={view}
+                inline
+                onShowIssues={showIssuesPanel}
+                leading={
+                  <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Ziel rechnet mit
+                    </span>
+                    <NumberSetting
+                      label="Takt Ziel [min]"
+                      value={editor.doc.input.taktMin}
+                      onCommit={(taktMin) =>
+                        apply({ type: "setTakt", taktMin })
+                      }
+                      disabled={readOnly}
+                    />
+                    <NumberSetting
+                      label="Zuschlag Ziel [%]"
+                      value={editor.doc.input.allowancePct}
+                      onCommit={(allowancePct) =>
+                        apply({ type: "setAllowance", allowancePct })
+                      }
+                      disabled={readOnly}
+                    />
+                  </span>
+                }
+              />
+            }
           />
         ) : (
-          <KpiBar view={view} />
+          <KpiBar
+            view={view}
+            onApply={apply}
+            readOnly={readOnly}
+            onShowIssues={showIssuesPanel}
+            assignHint={assignHint}
+          />
         ))}
+      {/* Ohne Kennzahlen (Vollbild) bleibt der Hinweis auf unvollständige Werte sichtbar (F117). */}
+      {hideKpis && kpis.incomplete && !compare && (
+        <ResultStatus view={view} showIncomplete assignHint={assignHint} />
+      )}
 
       {compare && sameScenario && (
         <Alert>
@@ -819,197 +844,193 @@ function ScenarioWorkspace(props: {
           </button>
         </Alert>
       )}
-      {/* G1: einzeilig; die Kennzahlen tragen die Markierung „unvollständig“ zusätzlich. */}
-      {!compare && kpis.incomplete && (
-        <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-1.5 text-sm">
-          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-warning-strong" />
-          <span>
-            <strong className="font-medium">Ergebnis unvollständig:</strong>{" "}
-            {kpis.unassignedStepCount} Arbeitsgänge (
-            {formatMinutes(kpis.unassignedWorkContent)} min) ohne Mitarbeiter,
-            schraffiert dargestellt und in keiner Zeit und Kennzahl enthalten.
-            Zuordnen per Klick auf den Arbeitsgang.
-          </span>
-        </p>
-      )}
-      {violations.length > 0 && (
-        <p className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-1.5 text-sm text-destructive">
-          <XCircleIcon className="mt-0.5 size-4 shrink-0" />
-          <span>
-            <strong className="font-medium">
-              {compare
-                ? "Ziel-Szenario ist konfliktbehaftet:"
-                : "Szenario ist konfliktbehaftet:"}
-            </strong>{" "}
-            {violations.length} Vorgängerbeziehungen sind verletzt. Details
-            unter „Hinweise“.
-          </span>
-        </p>
-      )}
 
-      {/* G1: Werkzeuge und Filter in einem Kasten. */}
+      {/* E56: Ebene 4 – nur Schalter dieser Ansicht; Darstellung aufklappbar. */}
       {!hideControls && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-white px-3 py-2">
-          <FilterBar
-            view={view}
-            filter={filter}
-            onFilter={setFilter}
-            search={search}
-            onSearch={setSearch}
-            matchCount={matches ? matches.size : null}
-            embedded
-          />
-          <span className="h-6 w-px bg-border" aria-hidden />
-          <ToggleGroup
-            variant="outline"
-            spacing={0}
-            value={[mode]}
-            onValueChange={(value) =>
-              value[0] && setMode(value[0] as ChartMode)
-            }
-            aria-label="Ansicht"
-          >
-            <ToggleGroupItem value="station">Stationen</ToggleGroupItem>
-            <ToggleGroupItem value="employee">Mitarbeiter</ToggleGroupItem>
-          </ToggleGroup>
-          {mode === "employee" && (
-            <>
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                spacing={0}
-                value={[barArrangement]}
-                onValueChange={(value) =>
-                  value[0] && setBarArrangement(value[0] as BarArrangement)
-                }
-                aria-label="Balkenaufbau"
-              >
-                <ToggleGroupItem
-                  value="stacked"
-                  title="Arbeitsgänge lückenlos je Station, oben Wartezeit und Zuschlag"
-                >
-                  Summe
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="timed"
-                  title="Arbeitsgänge an ihrer Startzeit, Wartezeit davor"
-                >
-                  Zeitlich
-                </ToggleGroupItem>
-              </ToggleGroup>
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                spacing={0}
-                value={[barOrder]}
-                onValueChange={(value) =>
-                  value[0] && setBarOrder(value[0] as BarOrder)
-                }
-                aria-label="Reihenfolge"
-              >
-                <ToggleGroupItem
-                  value="line"
-                  title="MA 1, MA 2 … entlang der Linie"
-                >
-                  Linie
-                </ToggleGroupItem>
-                <ToggleGroupItem value="load" title="Höchste Belegung zuerst">
-                  Belegung
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </>
-          )}
-
-          <NumberSetting
-            label={compare ? "Takt Ziel [min]" : "Takt [min]"}
-            value={editor.doc.input.taktMin}
-            onCommit={(taktMin) => apply({ type: "setTakt", taktMin })}
-            disabled={readOnly}
-          />
-          <NumberSetting
-            label={compare ? "Zuschlag Ziel [%]" : "Zuschlag [%]"}
-            value={editor.doc.input.allowancePct}
-            onCommit={(allowancePct) =>
-              apply({ type: "setAllowance", allowancePct })
-            }
-            disabled={readOnly}
-          />
-
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Beschriftung</span>
+        <div className="flex flex-col rounded-lg border bg-white px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <ToggleGroup
               variant="outline"
-              size="sm"
               spacing={0}
-              multiple
-              value={LABEL_KEYS.filter((key) => labels[key])}
+              value={[mode]}
               onValueChange={(value) =>
-                setLabels({
-                  id: value.includes("id"),
-                  description: value.includes("description"),
-                  duration: value.includes("duration"),
-                })
+                value[0] && setMode(value[0] as ChartMode)
               }
-              aria-label="Segmentbeschriftung"
+              aria-label="Ansicht"
             >
-              <ToggleGroupItem value="id">ID</ToggleGroupItem>
-              <ToggleGroupItem value="description">Text</ToggleGroupItem>
-              <ToggleGroupItem value="duration">Dauer</ToggleGroupItem>
+              <ToggleGroupItem value="station">Stationen</ToggleGroupItem>
+              <ToggleGroupItem value="employee">Mitarbeiter</ToggleGroupItem>
             </ToggleGroup>
-          </div>
-
-          <ScaleSlider
-            label="Breite"
-            value={laneWidth}
-            min={MIN_LANE_WIDTH}
-            max={MAX_LANE_WIDTH}
-            unit="px"
-            onChange={setLaneWidth}
-          />
-          <ScaleSlider
-            label="Zeitskala"
-            value={pxPerMinute}
-            min={MIN_SCALE}
-            max={MAX_SCALE}
-            decimals={2}
-            unit="px/min"
-            onChange={setPxPerMinute}
-          />
-
-          <div className="ml-auto flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              onClick={fitToWindow}
-              title="Spurbreite und Zeitskala so wählen, dass das Diagramm das Fenster füllt"
-            >
-              <Maximize2Icon data-icon="inline-start" />
-              An Fenster anpassen
-            </Button>
-            {!fullscreen && (
-              <Button variant="outline" onClick={toggleFullscreen}>
-                <ExpandIcon data-icon="inline-start" />
-                Vollbild
+            <span className="h-6 w-px bg-border" aria-hidden />
+            <FilterBar
+              view={view}
+              filter={filter}
+              onFilter={setFilter}
+              search={search}
+              onSearch={setSearch}
+              matchCount={matches ? matches.size : null}
+              embedded
+            />
+            <div className="ml-auto flex flex-wrap gap-2">
+              <Button
+                variant={showDisplay ? "secondary" : "outline"}
+                onClick={() => setShowDisplay((v) => !v)}
+                aria-expanded={showDisplay}
+                aria-controls={displayId}
+                title="Beschriftung, Breite, Zeitskala und Balkenaufbau"
+              >
+                <SlidersHorizontalIcon data-icon="inline-start" />
+                Darstellung
+                <ChevronDownIcon
+                  data-icon="inline-end"
+                  className={showDisplay ? "rotate-180" : ""}
+                />
               </Button>
-            )}
-            <Button
-              variant={showIssues ? "secondary" : "outline"}
-              onClick={() => setShowIssues((v) => !v)}
-              aria-expanded={showIssues}
-            >
-              Hinweise ({view.result.issues.length})
-            </Button>
+              <Button
+                variant="outline"
+                onClick={fitToWindow}
+                title="Spurbreite und Zeitskala so wählen, dass das Diagramm das Fenster füllt"
+              >
+                <Maximize2Icon data-icon="inline-start" />
+                An Fenster anpassen
+              </Button>
+              {!fullscreen && (
+                <Button variant="outline" onClick={toggleFullscreen}>
+                  <ExpandIcon data-icon="inline-start" />
+                  Vollbild
+                </Button>
+              )}
+            </div>
           </div>
+          {showDisplay && (
+            <div
+              id={displayId}
+              role="group"
+              aria-label="Darstellung"
+              className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-2"
+            >
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Beschriftung</span>
+                <ToggleGroup
+                  variant="outline"
+                  size="sm"
+                  spacing={0}
+                  multiple
+                  value={LABEL_KEYS.filter((key) => labels[key])}
+                  onValueChange={(value) =>
+                    setLabels({
+                      id: value.includes("id"),
+                      description: value.includes("description"),
+                      duration: value.includes("duration"),
+                    })
+                  }
+                  aria-label="Segmentbeschriftung"
+                >
+                  <ToggleGroupItem value="id">ID</ToggleGroupItem>
+                  <ToggleGroupItem value="description">Text</ToggleGroupItem>
+                  <ToggleGroupItem value="duration">Dauer</ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <ScaleSlider
+                label="Breite"
+                value={laneWidth}
+                min={MIN_LANE_WIDTH}
+                max={MAX_LANE_WIDTH}
+                unit="px"
+                onChange={setLaneWidth}
+              />
+              <ScaleSlider
+                label="Zeitskala"
+                value={pxPerMinute}
+                min={MIN_SCALE}
+                max={MAX_SCALE}
+                decimals={2}
+                unit="px/min"
+                onChange={setPxPerMinute}
+              />
+              {mode === "employee" && (
+                <>
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">Balken</span>
+                    <ToggleGroup
+                      variant="outline"
+                      size="sm"
+                      spacing={0}
+                      value={[barArrangement]}
+                      onValueChange={(value) =>
+                        value[0] &&
+                        setBarArrangement(value[0] as BarArrangement)
+                      }
+                      aria-label="Balkenaufbau"
+                    >
+                      <ToggleGroupItem
+                        value="stacked"
+                        title="Arbeitsgänge lückenlos je Station, oben Wartezeit und Zuschlag"
+                      >
+                        Summe
+                      </ToggleGroupItem>
+                      <ToggleGroupItem
+                        value="timed"
+                        title="Arbeitsgänge an ihrer Startzeit, Wartezeit davor"
+                      >
+                        Zeitlich
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  </div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">Reihenfolge</span>
+                    <ToggleGroup
+                      variant="outline"
+                      size="sm"
+                      spacing={0}
+                      value={[barOrder]}
+                      onValueChange={(value) =>
+                        value[0] && setBarOrder(value[0] as BarOrder)
+                      }
+                      aria-label="Reihenfolge"
+                    >
+                      <ToggleGroupItem
+                        value="line"
+                        title="MA 1, MA 2 … entlang der Linie"
+                      >
+                        Linie
+                      </ToggleGroupItem>
+                      <ToggleGroupItem
+                        value="load"
+                        title="Höchste Belegung zuerst"
+                      >
+                        Belegung
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {showIssues && !hideControls && (
-        <div className="rounded-lg border bg-white p-2">
-          <IssuesList
-            view={view}
-            onSelectStep={(stepId) => setSelected({ side: editSide, stepId })}
-          />
-        </div>
-      )}
+      {/* E56: Hinweise rechts im Seitenpanel statt als Liste über dem Diagramm (F15). */}
+      <Sheet open={showIssues} onOpenChange={setShowIssues}>
+        <SheetContent side="right" className="w-full sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Hinweise ({view.result.issues.length})</SheetTitle>
+            <SheetDescription>
+              {compare ? "Ziel-Szenario. " : ""}Verletzungen zuerst, dann
+              Warnungen. Ein Klick öffnet den Arbeitsgang.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="px-4">
+            <IssuesList
+              view={view}
+              onSelectStep={(stepId) => {
+                setShowIssues(false);
+                setSelected({ side: editSide, stepId });
+              }}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {filtering && (
         <Alert className="border-nx-blue/30 bg-nx-blue/5">

@@ -23,7 +23,10 @@ test("Arbeitsgänge im Diagramm bearbeiten, rückgängig machen und gespeichert 
   page,
 }, testInfo) => {
   await importExample(page);
-  const taktKpi = page.getByRole("group", { name: "Taktzeit" });
+  // E56: Takt steht änderbar in der Kennzahlenleiste.
+  const taktKpi = page
+    .getByRole("group", { name: "Taktzeit" })
+    .getByLabel("Takt [min]");
 
   // Drag-and-drop A: T17 → T18; danach ohne Mitarbeiter (F61) und Detailpanel offen.
   await drag(
@@ -58,11 +61,11 @@ test("Arbeitsgänge im Diagramm bearbeiten, rückgängig machen und gespeichert 
   const takt = page.getByLabel("Takt [min]");
   await takt.fill("5");
   await takt.press("Enter");
-  await expect(taktKpi).toContainText("5,00 min");
+  await expect(taktKpi).toHaveValue("5,00");
   await page.getByRole("button", { name: "Rückgängig" }).click();
-  await expect(taktKpi).toContainText("4,00 min");
+  await expect(taktKpi).toHaveValue("4,00");
   await page.getByRole("button", { name: "Wiederholen" }).click();
-  await expect(taktKpi).toContainText("5,00 min");
+  await expect(taktKpi).toHaveValue("5,00");
 
   // Vorgängerkreis wird abgelehnt (E3).
   await page.keyboard.press("Escape");
@@ -87,7 +90,7 @@ test("Arbeitsgänge im Diagramm bearbeiten, rückgängig machen und gespeichert 
       .getByLabel("Station T18")
       .getByRole("button", { name: /^Arbeitsgang A,/ }),
   ).toBeVisible();
-  await expect(taktKpi).toContainText("5,00 min");
+  await expect(taktKpi).toHaveValue("5,00");
   await page.screenshot({
     path: testInfo.outputPath("02-nach-neuladen.png"),
     fullPage: true,

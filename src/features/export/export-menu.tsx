@@ -67,7 +67,7 @@ export function ExportMenu(props: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        className={buttonVariants({ variant: "outline", size: "sm" })}
+        className={buttonVariants({ variant: "outline" })}
         disabled={busy}
       >
         <DownloadIcon data-icon="inline-start" />

@@ -1,16 +1,20 @@
 "use client";
 
-import { ColumnsIcon, CopyIcon, WandSparklesIcon } from "lucide-react";
+import { ColumnsIcon, CopyIcon, InfoIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { StoredScenario } from "@/data/scenarioRepository";
 
 export type Side = "ist" | "ziel";
 
 /**
- * Reiter Ist und Ziel mit je einer Szenarioauswahl (F103, F110, F114),
- * Vergleich-Schalter (F122), Duplizieren (E20) und Verteilungsvorschlag (E43). Ist/Ziel sind Ansichtsrollen;
- * dasselbe Szenario darf auf beiden Seiten stehen (F115). Szenarien aller Varianten
- * sind wählbar, bei mehreren Varianten nach Variante gruppiert (E48).
+ * Reiter Ist und Ziel mit je einer Szenarioauswahl (F103, F110, F114), Duplizieren (E20)
+ * und Vergleich (F122). Ist/Ziel sind Ansichtsrollen; dasselbe Szenario darf auf beiden
+ * Seiten stehen (F115). Szenarien aller Varianten sind wählbar, bei mehreren Varianten
+ * nach Variante gruppiert (E48).
+ *
+ * E56: Der ganze Kasten ist der Reiter, nicht nur das Wort; die Auswahlliste daneben wählt
+ * das Szenario. Der Vergleich steht hier als Schalter mit sichtbarem Zustand („Vergleich
+ * beenden“); im Vergleich sind beide Reiter markiert, ein Klick auf einen beendet ihn.
  */
 export function ScenarioBar(props: {
   choices: readonly StoredScenario[];
@@ -20,10 +24,8 @@ export function ScenarioBar(props: {
   compare: boolean;
   onTab: (tab: Side) => void;
   onSelect: (side: Side, scenarioId: string) => void;
-  onToggleCompare: () => void;
   onDuplicate: () => void;
-  /** E43: Verteilungsvorschlag für eine Station. */
-  onOptimize: () => void;
+  onToggleCompare: () => void;
 }) {
   const groups = new Map<string, StoredScenario[]>();
   for (const s of props.choices)
@@ -36,23 +38,33 @@ export function ScenarioBar(props: {
   const variantOf = (id: string) =>
     props.choices.find((s) => s.id === id)?.variantId;
   const crossVariant = variantOf(props.istId) !== variantOf(props.zielId);
+  const same = props.istId === props.zielId;
 
   const tab = (side: Side, label: string, value: string) => {
     const active = props.compare || props.tab === side;
+    const hint = props.compare
+      ? `Vergleich beenden und nur ${label} zeigen`
+      : `${label} anzeigen und bearbeiten`;
     return (
       <div
-        className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${
+        className={`flex cursor-pointer items-center gap-2 rounded-lg border py-1 pr-1 pl-1 transition-colors ${
           active
             ? "border-nx-blue bg-white shadow-nx-sm"
-            : "border-transparent bg-secondary"
+            : "border-transparent bg-secondary hover:border-nx-steel"
         }`}
+        title={hint}
+        // Klick irgendwo auf den Kasten wählt den Reiter; die Auswahlliste wählt das Szenario.
+        onClick={(e) => {
+          if (!(e.target instanceof HTMLSelectElement)) props.onTab(side);
+        }}
       >
         <button
           type="button"
           role="tab"
           aria-selected={active}
-          className={`text-sm font-semibold ${active ? "text-nx-blue" : "text-muted-foreground"}`}
-          onClick={() => props.onTab(side)}
+          className={`h-7 rounded-md px-2 text-sm font-semibold ${
+            active ? "text-nx-blue" : "text-muted-foreground"
+          }`}
         >
           {label}
         </button>
@@ -87,14 +99,17 @@ export function ScenarioBar(props: {
         {tab("ist", "Ist", props.istId)}
         {tab("ziel", "Ziel", props.zielId)}
       </div>
-      <Button
-        variant={props.compare ? "default" : "outline"}
-        onClick={props.onToggleCompare}
-        aria-pressed={props.compare}
-      >
-        <ColumnsIcon data-icon="inline-start" />
-        Vergleich
-      </Button>
+      {(same || crossVariant) && (
+        <span
+          className="flex items-center gap-1 text-xs text-muted-foreground"
+          role="note"
+        >
+          <InfoIcon className="size-3.5" />
+          {same
+            ? "Ist und Ziel sind dasselbe Szenario – für einen Vergleich erst duplizieren."
+            : "Ist und Ziel stammen aus verschiedenen Varianten."}
+        </span>
+      )}
       <Button
         variant="outline"
         onClick={props.onDuplicate}
@@ -104,23 +119,21 @@ export function ScenarioBar(props: {
         Duplizieren
       </Button>
       <Button
-        variant="outline"
-        onClick={props.onOptimize}
-        title="Arbeitsgänge einer Station automatisch verteilen; Ergebnis als neues Szenario"
+        variant={props.compare ? "default" : "outline"}
+        onClick={props.onToggleCompare}
+        title={
+          props.compare
+            ? "Zurück zur Einzelansicht"
+            : "Ist und Ziel nebeneinander vergleichen"
+        }
       >
-        <WandSparklesIcon data-icon="inline-start" />
-        Verteilung vorschlagen
+        {props.compare ? (
+          <XIcon data-icon="inline-start" />
+        ) : (
+          <ColumnsIcon data-icon="inline-start" />
+        )}
+        {props.compare ? "Vergleich beenden" : "Vergleich"}
       </Button>
-      {crossVariant && (
-        <span className="text-xs text-muted-foreground">
-          Ist und Ziel stammen aus verschiedenen Varianten.
-        </span>
-      )}
-      {props.istId === props.zielId && (
-        <span className="text-xs text-muted-foreground">
-          Ist und Ziel zeigen dasselbe Szenario.
-        </span>
-      )}
     </div>
   );
 }
