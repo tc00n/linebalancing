@@ -312,7 +312,7 @@ export function StepTable(props: {
                             employees={view.input.employees}
                             stations={view.input.stations}
                             stationId={step.stationId}
-                            qualified={step.qualifiedEmployees}
+                            step={step}
                           />
                         </select>
                       )}

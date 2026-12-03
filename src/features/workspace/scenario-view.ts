@@ -2,6 +2,7 @@ import type { ScenarioResult } from "@/domain/calc/evaluate";
 import type { ScheduledStep } from "@/domain/calc/schedule";
 import type { Issue } from "@/domain/checks/issues";
 import type { Category } from "@/domain/model/categories";
+import { describeLevel, formatNumbers } from "@/domain/model/qualification";
 import type {
   Employee,
   ScenarioInput,
@@ -65,9 +66,11 @@ export function describeIssue(issue: Issue, view: ScenarioView): string {
     case "step_unassigned":
       return "Kein Mitarbeiter zugeordnet. Der Arbeitsgang ist in keiner Zeit und Kennzahl enthalten.";
     case "employee_not_qualified": {
-      const qualified = view.steps.get(issue.stepId)?.qualifiedEmployees ?? [];
-      return `${issue.employeeLabel} ist für diesen Arbeitsgang nicht als qualifiziert eingetragen (qualifiziert: ${qualified.join(", ")}).`;
+      const step = view.steps.get(issue.stepId)!;
+      return `${issue.employeeLabel} ist für diesen Arbeitsgang nicht qualifiziert: ${describeLevel(step, issue.employeeLabel)}.`;
     }
+    case "qualification_missing":
+      return `Keine Qualifikationsstufe für ${`Mitarbeiter ${formatNumbers(issue.employeeLabels)}`} eingetragen, gewertet als 0 (nicht qualifiziert).`;
     case "predecessor_unassigned":
       return `Startzeit unsicher: Vorgänger ${issue.predecessorId} ist keinem Mitarbeiter zugeordnet.`;
     case "predecessor_downstream": {

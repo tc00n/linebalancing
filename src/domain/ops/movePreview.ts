@@ -1,6 +1,10 @@
 import { findIssues } from "../checks/issues";
 import { groupMembersOf } from "../model/groups";
-import { isQualified } from "../model/qualification";
+import {
+  describeLevel,
+  isQualified,
+  qualifiedLabels,
+} from "../model/qualification";
 import type { ScenarioInput } from "../model/types";
 import { applyOperation } from "./operations";
 
@@ -78,8 +82,9 @@ export function assignmentWarning(
     : undefined;
   if (current === employeeLabel) return null;
   return (
-    `${employeeLabel} ist für ${stepId} nicht als qualifiziert eingetragen ` +
-    `(qualifiziert: ${step.qualifiedEmployees!.join(", ")}).` +
+    `${employeeLabel} ist für ${stepId} nicht qualifiziert: ` +
+    `${describeLevel(step, employeeLabel)}.\n` +
+    `Qualifiziert (Stufe 2 oder 3): ${qualifiedLabels(step).join(", ") || "niemand"}.` +
     "\n\nTrotzdem zuordnen?"
   );
 }

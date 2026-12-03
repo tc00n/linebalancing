@@ -1,6 +1,14 @@
 import { findCycles } from "../checks/cycles";
 import { findGroupProblems, normalizeGroupId } from "../model/groups";
-import { isQualified, parseQualified } from "../model/qualification";
+import {
+  byNumber,
+  formatNumbers,
+  isQualified,
+  LEVEL_LABEL,
+  parseLevel,
+  type Qualification,
+} from "../model/qualification";
+import type { QualificationLevel } from "../model/types";
 import { compareStationLabels } from "../model/stationOrder";
 import {
   cellText,
@@ -19,12 +27,17 @@ export interface RawRow {
   /** Zeilennummer in Excel (1 = Kopfzeile). */
   readonly rowNumber: number;
   readonly values: Readonly<Record<ColumnKey, CellValue>>;
+  /** Qualifikationsmatrix (E53): Zelle je Spalte „Mitarbeiter N“; fehlt ohne Matrix. */
+  readonly levels?: Readonly<Record<string, CellValue>>;
 }
+
+/** Spalte einer Meldung; „qualification“ steht für die Matrixspalten (E53). */
+export type MessageColumn = ColumnKey | "qualification";
 
 export interface ImportMessage {
   readonly severity: "error" | "warning";
   readonly rowNumber: number;
-  readonly column: ColumnKey;
+  readonly column: MessageColumn;
   readonly message: string;
 }
 
@@ -44,8 +57,10 @@ export interface ParsedRow {
   readonly holdsStation: boolean;
   /** Gemeinsamer Arbeitsgang (E42); fehlt = keine Gruppe. */
   readonly groupId?: string;
-  /** Qualifizierte Mitarbeiter (E51); fehlt = jeder. */
-  readonly qualifiedEmployees?: readonly string[];
+  /** Qualifikationsmatrix (E53); fehlt = jeder. Bei Prozesszeiten nicht übernommen. */
+  readonly qualification?: Qualification;
+  /** „Ohne Qualifizierung möglich“ (E53). */
+  readonly withoutQualification: boolean;
 }
 
 export interface ValidationResult {
@@ -57,13 +72,17 @@ export interface ValidationResult {
 /** Prüft alle Zeilen des Blatts „Arbeitsgänge“ (F31, F69, F78–F87, E21). */
 export function validateRows(rawRows: readonly RawRow[]): ValidationResult {
   const messages: ImportMessage[] = [];
-  const error = (rowNumber: number, column: ColumnKey, message: string) =>
+  const error = (rowNumber: number, column: MessageColumn, message: string) =>
     messages.push({ severity: "error", rowNumber, column, message });
-  const warning = (rowNumber: number, column: ColumnKey, message: string) =>
+  const warning = (rowNumber: number, column: MessageColumn, message: string) =>
     messages.push({ severity: "warning", rowNumber, column, message });
 
   const rows = rawRows
-    .filter((raw) => !COLUMNS.every((c) => isBlank(raw.values[c.key])))
+    .filter(
+      (raw) =>
+        !COLUMNS.every((c) => isBlank(raw.values[c.key])) ||
+        Object.values(raw.levels ?? {}).some((v) => !isBlank(v)),
+    )
     .map((raw): ParsedRow => {
       const { rowNumber, values } = raw;
       const required = (key: ColumnKey) => {
@@ -149,25 +168,37 @@ export function validateRows(rawRows: readonly RawRow[]): ValidationResult {
       }
 
       const groupId = normalizeGroupId(cellText(values.group));
-      const qualified = parseQualified(cellText(values.qualified));
-      if (!qualified.ok) {
+      // „x“ wie in der Qualifikationsmatrix des Teamsprechers (E53).
+      const without = parseYesNo(values.withoutQualification, { cross: true });
+      if (without === null) {
         error(
           rowNumber,
-          "qualified",
-          `„${qualified.invalid.join("“, „")}“ ist keine Mitarbeiterangabe. Erwartet: Nummern mit „;“ getrennt, z. B. „1; 8; 12“.`,
+          "withoutQualification",
+          `„${cellText(values.withoutQualification)}“ ist ungültig. Erwartet: „ja“, „x“ oder „nein“.`,
         );
       }
-      const qualifiedEmployees =
-        qualified.ok && qualified.labels.length ? qualified.labels : undefined;
+      const withoutQualification = without === true;
+      const qualification = process
+        ? undefined
+        : readMatrix(raw, withoutQualification, error, warning);
       if (
         employee &&
-        !process &&
-        !isQualified({ qualifiedEmployees }, employee)
+        qualification &&
+        !isQualified(
+          {
+            qualification,
+            withoutQualification: withoutQualification || undefined,
+          },
+          employee,
+        )
       ) {
+        const level = qualification[employee];
         warning(
           rowNumber,
-          "qualified",
-          `${employee} ist nicht als qualifiziert eingetragen.`,
+          "qualification",
+          level === null || level === undefined
+            ? `${employee} hat keine Stufe und ist damit nicht qualifiziert.`
+            : `${employee} hat Stufe ${level} (${LEVEL_LABEL[level]}) und ist damit nicht qualifiziert.`,
         );
       }
 
@@ -183,7 +214,8 @@ export function validateRows(rawRows: readonly RawRow[]): ValidationResult {
         process,
         holdsStation: process && holdsStation === true,
         ...(groupId === undefined ? {} : { groupId }),
-        ...(qualifiedEmployees ? { qualifiedEmployees } : {}),
+        ...(qualification ? { qualification } : {}),
+        withoutQualification,
       };
     });
 
@@ -191,6 +223,7 @@ export function validateRows(rawRows: readonly RawRow[]): ValidationResult {
   checkPredecessors(rows, error);
   checkSharedEmployees(rows, warning);
   checkGroups(rows, messages, error, warning);
+  checkMatrixColumns(rawRows, rows, warning);
 
   return {
     rows,
@@ -210,15 +243,91 @@ const TIME_ERRORS = {
   not_positive: "Zeit muss größer als 0 sein.",
 } as const;
 
-const COLUMN_ORDER = Object.fromEntries(
-  COLUMNS.map((c, i) => [c.key, i]),
-) as Record<ColumnKey, number>;
+const COLUMN_ORDER = Object.fromEntries([
+  ...COLUMNS.map((c, i) => [c.key, i]),
+  ["qualification", COLUMNS.length],
+]) as Record<MessageColumn, number>;
 
 function formatPlain(value: number): string {
   return String(value).replace(".", ",");
 }
 
-type Report = (rowNumber: number, column: ColumnKey, message: string) => void;
+type Report = (
+  rowNumber: number,
+  column: MessageColumn,
+  message: string,
+) => void;
+
+/**
+ * Qualifikationsmatrix einer Zeile (E53). Ungültige Stufen sind Fehler, leere
+ * Zellen ein Hinweis (gewertet als 0), außer „Ohne Qualifizierung möglich“.
+ */
+function readMatrix(
+  raw: RawRow,
+  withoutQualification: boolean,
+  error: Report,
+  warning: Report,
+): Qualification | undefined {
+  const labels = Object.keys(raw.levels ?? {}).sort(byNumber);
+  if (labels.length === 0) return undefined;
+  const qualification: Record<string, QualificationLevel | null> = {};
+  const invalid = new Map<string, string[]>();
+  const empty: string[] = [];
+  for (const label of labels) {
+    const cell = raw.levels![label];
+    const parsed = parseLevel(cell);
+    if (!parsed.ok) {
+      const text = cellText(cell);
+      invalid.set(text, [...(invalid.get(text) ?? []), label]);
+      continue;
+    }
+    qualification[label] = parsed.level;
+    if (parsed.level === null) empty.push(label);
+  }
+  if (invalid.size) {
+    const parts = [...invalid].map(
+      ([text, ls]) => `„${text}“ bei Mitarbeiter ${formatNumbers(ls)}`,
+    );
+    error(
+      raw.rowNumber,
+      "qualification",
+      `Ungültige Qualifikationsstufe: ${parts.join("; ")}. Erwartet: 0, 1, 2 oder 3.`,
+    );
+    return undefined;
+  }
+  if (empty.length && !withoutQualification) {
+    warning(
+      raw.rowNumber,
+      "qualification",
+      `Keine Stufe für Mitarbeiter ${formatNumbers(empty)}, gewertet als 0 (nicht qualifiziert).`,
+    );
+  }
+  return qualification;
+}
+
+/**
+ * Mitarbeiter ohne Spalte in der Matrix gelten überall als Stufe 0 (E53);
+ * ein Hinweis je Mitarbeiter an seiner ersten Zeile.
+ */
+function checkMatrixColumns(
+  rawRows: readonly RawRow[],
+  rows: readonly ParsedRow[],
+  warning: Report,
+) {
+  const columns = new Set(rawRows.flatMap((r) => Object.keys(r.levels ?? {})));
+  if (columns.size === 0) return;
+  const reported = new Set<string>();
+  for (const row of rows) {
+    if (!row.employee || row.process || columns.has(row.employee)) continue;
+    if (reported.has(row.employee)) continue;
+    reported.add(row.employee);
+    warning(
+      row.rowNumber,
+      "qualification",
+      `${row.employee} hat keine Spalte in der Qualifikationsmatrix und gilt überall als nicht qualifiziert (Stufe 0).`,
+    );
+  }
+}
 
 /** Arbeitsgang-IDs eindeutig (F69). */
 function checkIds(rows: readonly ParsedRow[], error: Report) {

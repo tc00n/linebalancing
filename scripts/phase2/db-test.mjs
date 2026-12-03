@@ -173,22 +173,29 @@ try {
     assert.equal(result.version, 1);
     assert.equal(result.input.steps.length, 2);
   });
-  await test("Import uebernimmt Qualifikation und Gruppe (E51, E42)", async () => {
+  await test("Import uebernimmt Qualifikationsstufen (E53)", async () => {
     const imported = structuredClone(doc);
     imported.id = "30000000-0000-4000-8000-000000000021";
     imported.variantId = "40000000-0000-4000-8000-000000000021";
     imported.variantName = "Qualifiziert";
-    imported.input.steps[0].qualifiedEmployees = [
-      "Mitarbeiter 1",
-      "Mitarbeiter 15",
-    ];
+    imported.input.steps[0].qualification = {
+      "Mitarbeiter 1": 3,
+      "Mitarbeiter 2": null,
+      "Mitarbeiter 15": 1,
+    };
+    imported.input.steps[1].withoutQualification = true;
     const result = (
       await q("select public.import_scenario($1,$2) doc", [p, imported])
     ).rows[0].doc;
-    assert.deepEqual(result.input.steps[0].qualifiedEmployees, [
-      "Mitarbeiter 1",
-      "Mitarbeiter 15",
+    // Reihenfolge der Schluessel nach Nummer, auch aus jsonb.
+    assert.deepEqual(Object.entries(result.input.steps[0].qualification), [
+      ["Mitarbeiter 1", 3],
+      ["Mitarbeiter 2", null],
+      ["Mitarbeiter 15", 1],
     ]);
+    assert.equal(result.input.steps[0].withoutQualification, undefined);
+    assert.equal(result.input.steps[1].withoutQualification, true);
+    assert.equal(result.input.steps[1].qualification, undefined);
   });
   const lock = async (scenarioId, token, takeover = false) =>
     (
@@ -456,49 +463,49 @@ try {
       [p, doc, saved.version],
     );
   });
-  await test("Qualifikation gespeichert in Reihenfolge, ungueltige abgelehnt (E51)", async () => {
+  await test("Qualifikationsstufen gespeichert, ungueltige abgelehnt (E53)", async () => {
     const version = (
       await q("select version from public.scenarios where id=$1", [doc.id])
     ).rows[0].version;
     const qualified = structuredClone(doc);
-    qualified.input.steps[0].qualifiedEmployees = [
-      "Mitarbeiter 8",
-      "Mitarbeiter 12",
-    ];
+    qualified.input.steps[0].qualification = {
+      "Mitarbeiter 8": 2,
+      "Mitarbeiter 12": 0,
+    };
     const saved = (
       await q(
         "select public.save_scenario($1,$2,$3,'50000000-0000-4000-8000-000000000001') doc",
         [p, qualified, version],
       )
     ).rows[0].doc;
-    assert.deepEqual(saved.input.steps[0].qualifiedEmployees, [
-      "Mitarbeiter 8",
-      "Mitarbeiter 12",
-    ]);
-    assert.equal(saved.input.steps[1].qualifiedEmployees, undefined);
-    for (const labels of [["Meister"], ["Mitarbeiter 0"]]) {
+    assert.deepEqual(saved.input.steps[0].qualification, {
+      "Mitarbeiter 8": 2,
+      "Mitarbeiter 12": 0,
+    });
+    assert.equal(saved.input.steps[1].qualification, undefined);
+    for (const qualification of [
+      { Meister: 2 },
+      { "Mitarbeiter 0": 2 },
+      { "Mitarbeiter 1": 4 },
+      { "Mitarbeiter 1": "2" },
+      {},
+    ]) {
       const invalid = structuredClone(qualified);
-      invalid.input.steps[0].qualifiedEmployees = labels;
+      invalid.input.steps[0].qualification = qualification;
       await denied(
         "select public.save_scenario($1,$2,$3,'50000000-0000-4000-8000-000000000001')",
         [p, invalid, saved.version],
         "23514",
       );
     }
-    // Leere Liste = keine Einschraenkung.
-    const empty = structuredClone(qualified);
-    empty.input.steps[0].qualifiedEmployees = [];
+    // Ohne Matrix = keine Einschraenkung.
     const cleared = (
       await q(
         "select public.save_scenario($1,$2,$3,'50000000-0000-4000-8000-000000000001') doc",
-        [p, empty, saved.version],
+        [p, doc, saved.version],
       )
     ).rows[0].doc;
-    assert.equal(cleared.input.steps[0].qualifiedEmployees, undefined);
-    await q(
-      "select public.save_scenario($1,$2,$3,'50000000-0000-4000-8000-000000000001')",
-      [p, doc, cleared.version],
-    );
+    assert.equal(cleared.input.steps[0].qualification, undefined);
   });
   const copy = {
     ...structuredClone(doc),

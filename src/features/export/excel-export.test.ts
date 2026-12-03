@@ -81,7 +81,7 @@ describe("Excel-Export (F35, E19)", () => {
       "Zeitart",
       "Hält Station",
       "Gruppe",
-      "Qualifiziert",
+      "Ohne Qualifizierung möglich",
       ...EXTRA_COLUMNS,
     ]);
     const rows = sheet
@@ -166,5 +166,64 @@ describe("Excel-Export (F35, E19)", () => {
       ["E", 4, "station:S1", null, 5, ["C"], "process", true],
       ["D", 0.76, "station:S1", null, 2.5, [], "manual", false],
     ]);
+  });
+
+  it("schreibt die Qualifikationsmatrix und liest sie unverändert wieder ein (E53)", async () => {
+    const view = editedView();
+    // A: Matrix mit leerer Zelle; B: ohne Qualifizierung möglich; C: ohne Matrix.
+    const steps = view.input.steps.map((s) =>
+      s.id === "A"
+        ? {
+            ...s,
+            qualification: {
+              "Mitarbeiter 1": 3,
+              "Mitarbeiter 2": null,
+              "Mitarbeiter 4": 1,
+            } as const,
+          }
+        : s.id === "B"
+          ? {
+              ...s,
+              qualification: { "Mitarbeiter 2": 2 } as const,
+              withoutQualification: true as const,
+            }
+          : s,
+    );
+    const input = { ...view.input, steps };
+    const withMatrix = createScenarioView(
+      input,
+      evaluateScenario(input),
+      view.categories,
+    );
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await createExcelExport(withMatrix, meta));
+    const sheet = workbook.getWorksheet("Arbeitsgänge")!;
+    const header = (sheet.getRow(1).values as unknown[]).slice(1);
+    expect(header.slice(10, 15)).toEqual([
+      "Ohne Qualifizierung möglich",
+      "Mitarbeiter 1",
+      "Mitarbeiter 2",
+      "Mitarbeiter 3",
+      "Mitarbeiter 4",
+    ]);
+    const read = await readWorkbook(await createExcelExport(withMatrix, meta));
+    if (!read.ok) throw Error(read.message);
+    const validated = validateRows(read.rows);
+    expect(validated.hasErrors).toBe(false);
+    const reimported = buildScenario(validated.rows, {
+      taktMin: 4,
+      allowancePct: 0,
+    });
+    const byId = new Map(reimported.steps.map((s) => [s.id, s]));
+    expect(byId.get("A")!.qualification).toEqual({
+      "Mitarbeiter 1": 3,
+      "Mitarbeiter 2": null,
+      "Mitarbeiter 3": 0,
+      "Mitarbeiter 4": 1,
+    });
+    expect(byId.get("B")!.withoutQualification).toBe(true);
+    // Ohne Matrix: „ja“, damit weiterhin jeder darf.
+    expect(byId.get("C")!.withoutQualification).toBe(true);
+    expect(byId.get("E")!.qualification).toBeUndefined();
   });
 });

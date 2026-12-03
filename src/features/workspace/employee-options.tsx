@@ -1,5 +1,11 @@
 import { sortStations } from "@/domain/model/stationOrder";
-import { personOf, type Employee, type Station } from "@/domain/model/types";
+import { effectiveLevel, QUALIFIED_FROM } from "@/domain/model/qualification";
+import {
+  personOf,
+  type Employee,
+  type Station,
+  type Step,
+} from "@/domain/model/types";
 import { nextEmployee, type Operation } from "@/domain/ops/operations";
 
 const labelCollator = new Intl.Collator("de", { numeric: true });
@@ -14,6 +20,16 @@ export function employeeOperation(stepId: string, value: string): Operation {
     : { type: "assignEmployee", stepId, employeeId: value || null };
 }
 
+function notQualified(
+  step: Pick<Step, "qualification" | "withoutQualification">,
+  label: string,
+) {
+  const level = effectiveLevel(step, label);
+  return level !== undefined && level < QUALIFIED_FROM
+    ? ` – nicht qualifiziert (Stufe ${level})`
+    : "";
+}
+
 /**
  * Optionen der Mitarbeiterauswahl eines Arbeitsgangs (F100, F134): alle
  * Mitarbeiter der Linie, je Person ein Eintrag mit ihren Stationen. Wer an
@@ -23,8 +39,8 @@ export function EmployeeOptions(props: {
   employees: readonly Employee[];
   stations: readonly Station[];
   stationId: string;
-  /** Qualifikation des Arbeitsgangs (E51); fehlt = jeder. */
-  qualified?: readonly string[];
+  /** Qualifikation des Arbeitsgangs (E51, E53). */
+  step: Pick<Step, "qualification" | "withoutQualification">;
 }) {
   const rank = new Map(sortStations(props.stations).map((s, i) => [s.id, i]));
   const stationLabel = new Map(props.stations.map((s) => [s.id, s.label]));
@@ -46,10 +62,7 @@ export function EmployeeOptions(props: {
     <>
       {options.map(({ lane, stations }) => (
         <option key={lane.id} value={lane.id}>
-          {lane.label} ({stations})
-          {props.qualified && !props.qualified.includes(lane.label)
-            ? " – nicht qualifiziert"
-            : ""}
+          {lane.label} ({stations}){notQualified(props.step, lane.label)}
         </option>
       ))}
       <option value={NEW_EMPLOYEE}>

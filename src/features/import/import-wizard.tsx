@@ -35,6 +35,7 @@ import {
 } from "@/domain/import/validateRows";
 import { TemplateDownloadButton } from "./template-download-button";
 import { readWorkbook } from "./workbook";
+import { matrixSummary } from "./matrix-summary";
 
 interface VariantInfo {
   readonly id: string;
@@ -455,9 +456,11 @@ function PreviewTable(props: {
   for (const m of props.messages) {
     byRow.set(m.rowNumber, [...(byRow.get(m.rowNumber) ?? []), m]);
   }
+  const hasMatrix = props.rows.some((row) => row.levels !== undefined);
   const visible = props.rows.filter(
     (row) =>
-      !COLUMNS.every((c) => cellText(row.values[c.key]) === "") &&
+      (!COLUMNS.every((c) => cellText(row.values[c.key]) === "") ||
+        Object.values(row.levels ?? {}).some((v) => cellText(v) !== "")) &&
       (!props.onlyFlagged || byRow.has(row.rowNumber)),
   );
 
@@ -483,6 +486,11 @@ function PreviewTable(props: {
                 {c.header}
               </th>
             ))}
+            {hasMatrix && (
+              <th className="px-2 py-2 font-medium whitespace-nowrap">
+                Qualifikation
+              </th>
+            )}
             <th className="px-2 py-2 font-medium">Hinweise</th>
           </tr>
         </thead>
@@ -554,6 +562,14 @@ function PreviewTable(props: {
                     </td>
                   );
                 })}
+                {hasMatrix && (
+                  <MatrixCell
+                    row={row}
+                    messages={messages.filter(
+                      (m) => m.column === "qualification",
+                    )}
+                  />
+                )}
                 <td className="min-w-64 px-2 py-1.5">
                   <ul className="flex flex-col gap-1">
                     {messages.map((m, i) => (
@@ -574,6 +590,35 @@ function PreviewTable(props: {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Qualifikationsmatrix einer Zeile (E53), nur lesbar: Korrektur in Excel. */
+function MatrixCell(props: {
+  row: RawRow;
+  messages: readonly ImportMessage[];
+}) {
+  const severity = props.messages.some((m) => m.severity === "error")
+    ? "error"
+    : props.messages.length
+      ? "warning"
+      : null;
+  return (
+    <td
+      className={`px-2 py-1.5 whitespace-nowrap ${severity === "error" ? "bg-destructive/10" : severity === "warning" ? "bg-warning/10" : ""}`}
+    >
+      <span className="flex items-center gap-1">
+        {severity === "error" && (
+          <LockIcon
+            className="size-3 shrink-0 text-muted-foreground"
+            aria-label="In Excel korrigieren"
+          />
+        )}
+        {matrixSummary(props.row.levels ?? {}) || (
+          <span className="text-muted-foreground">–</span>
+        )}
+      </span>
+    </td>
   );
 }
 

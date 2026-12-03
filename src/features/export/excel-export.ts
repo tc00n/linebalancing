@@ -1,7 +1,7 @@
 import { COLUMNS, SHEET_STEPS } from "@/domain/import/template";
 import { compareStationLabels } from "@/domain/model/stationOrder";
 import { compareSteps } from "@/domain/model/stepOrder";
-import { formatQualified } from "@/domain/model/qualification";
+import { byNumber } from "@/domain/model/qualification";
 import { isProcess } from "@/domain/model/types";
 import {
   columnWidth,
@@ -37,6 +37,7 @@ export function exportRows(view: ScenarioView, meta: ExportMeta) {
       start(a.id) - start(b.id) ||
       compareSteps(a, b),
   );
+  const matrix = matrixLabels(view);
   return steps.map((step) => {
     const template: Record<(typeof COLUMNS)[number]["key"], string | number> = {
       id: step.id,
@@ -51,10 +52,25 @@ export function exportRows(view: ScenarioView, meta: ExportMeta) {
       timeKind: isProcess(step) ? "Prozess" : "Hand",
       holdsStation: isProcess(step) ? (step.holdsStation ? "ja" : "nein") : "",
       group: step.groupId ?? "",
-      qualified: formatQualified(step.qualifiedEmployees),
+      // Ohne Matrix darf jeder; bei vorhandener Matrix als „ja“ ausgegeben, damit es beim erneuten Import so bleibt.
+      withoutQualification: isProcess(step)
+        ? ""
+        : step.withoutQualification ||
+            (matrix.length > 0 && step.qualification === undefined)
+          ? "ja"
+          : matrix.length > 0
+            ? "nein"
+            : "",
     };
     return [
       ...COLUMNS.map((c) => template[c.key]),
+      // E53: Stufe je Mitarbeiter; leere Zelle bleibt leer, fehlender Mitarbeiter = 0.
+      ...matrix.map((label) =>
+        isProcess(step) || step.qualification === undefined
+          ? ""
+          : (step.qualification[label] ??
+            (label in step.qualification ? "" : 0)),
+      ),
       meta.scenarioName,
       meta.stand,
       (view.issuesByStep.get(step.id) ?? [])
@@ -62,6 +78,21 @@ export function exportRows(view: ScenarioView, meta: ExportMeta) {
         .join(" "),
     ];
   });
+}
+
+/**
+ * Spalten der Qualifikationsmatrix (E53): alle Mitarbeiter der Matrix und des
+ * Szenarios, nach Nummer; leer, wenn kein Arbeitsgang eine Matrix hat.
+ */
+export function matrixLabels(view: ScenarioView): string[] {
+  const steps = view.input.steps.filter((s) => s.qualification !== undefined);
+  if (steps.length === 0) return [];
+  return [
+    ...new Set([
+      ...steps.flatMap((s) => Object.keys(s.qualification!)),
+      ...view.input.employees.map((e) => e.label),
+    ]),
+  ].sort(byNumber);
 }
 
 /** Excel-Datei des Szenarios; wieder importierbar über die Importvorlage (E19). */
@@ -79,6 +110,11 @@ export async function createExcelExport(
       header: c.header,
       key: c.key,
       width: columnWidth(c.key),
+    })),
+    ...matrixLabels(view).map((label) => ({
+      header: label,
+      key: `matrix:${label}`,
+      width: 14,
     })),
     { header: EXTRA_COLUMNS[0], key: "scenario", width: 28 },
     { header: EXTRA_COLUMNS[1], key: "stand", width: 34 },

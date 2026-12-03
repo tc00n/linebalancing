@@ -85,9 +85,13 @@ export function parseTimeKind(value: CellValue): TimeKind | null {
   return TIME_KINDS[cellText(value).toLocaleLowerCase("de")] ?? null;
 }
 
-/** „ja“/„nein“, leer = nein; null bei anderem Text. */
-export function parseYesNo(value: CellValue): boolean | null {
+/** „ja“/„nein“, leer = nein; null bei anderem Text. Mit `cross` gilt „x“ als ja. */
+export function parseYesNo(
+  value: CellValue,
+  options: { cross?: boolean } = {},
+): boolean | null {
   if (isBlank(value)) return false;
   const text = cellText(value).toLocaleLowerCase("de");
+  if (options.cross && text === "x") return true;
   return text === "ja" ? true : text === "nein" ? false : null;
 }

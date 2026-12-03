@@ -47,9 +47,8 @@ export function buildScenario(
       ...(row.process ? { timeKind: "process" as const } : {}),
       ...(row.holdsStation ? { holdsStation: true } : {}),
       ...(row.groupId === undefined ? {} : { groupId: row.groupId }),
-      ...(row.qualifiedEmployees
-        ? { qualifiedEmployees: row.qualifiedEmployees }
-        : {}),
+      ...(row.qualification ? { qualification: row.qualification } : {}),
+      ...(row.withoutQualification ? { withoutQualification: true } : {}),
     };
   });
 

@@ -105,7 +105,7 @@ export function useScenarioEditor(initial: StoredScenario, readOnly = false) {
       const question = moveText
         ? confirmFromMessage("Vorgängerbeziehungen verletzt", moveText)
         : assignText
-          ? confirmFromMessage("Nicht als qualifiziert eingetragen", assignText)
+          ? confirmFromMessage("Nicht qualifiziert", assignText)
           : null;
       if (question) {
         void confirm(question).then((ok) => {

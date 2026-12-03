@@ -22,7 +22,7 @@ const base: Values = {
   timeKind: null,
   holdsStation: null,
   group: null,
-  qualified: null,
+  withoutQualification: null,
 };
 const rows = (...values: Partial<Values>[]): RawRow[] =>
   values.map((v, i) => ({ rowNumber: i + 2, values: { ...base, ...v } }));
@@ -124,7 +124,7 @@ describe("validateRows", () => {
           timeKind: null,
           holdsStation: null,
           group: null,
-          qualified: null,
+          withoutQualification: null,
         },
       },
     ]);
@@ -407,46 +407,98 @@ describe("Gruppe (E42)", () => {
   });
 });
 
-describe("Qualifiziert (E51)", () => {
-  it("liest Nummern und Bezeichnungen, sortiert und ohne Doppelte", () => {
-    const result = validateRows(
-      rows({ id: "A", qualified: "8; Mitarbeiter 1, ma 12; 8" }),
-    );
-    expect(result.hasErrors).toBe(false);
-    expect(result.rows[0].qualifiedEmployees).toEqual([
-      "Mitarbeiter 1",
-      "Mitarbeiter 8",
-      "Mitarbeiter 12",
-    ]);
-    const input = buildScenario(result.rows, { taktMin: 10, allowancePct: 0 });
-    expect(input.steps[0].qualifiedEmployees).toHaveLength(3);
-  });
+describe("Qualifikationsmatrix (E53)", () => {
+  // Zeilen mit Matrixspalten „Mitarbeiter 1“, „Mitarbeiter 2“, „Mitarbeiter 8“.
+  const matrix = (
+    ...entries: [Partial<Values>, Record<string, string | number | null>][]
+  ): RawRow[] =>
+    entries.map(([v, levels], i) => ({
+      rowNumber: i + 2,
+      values: { ...base, ...v },
+      levels: {
+        "Mitarbeiter 1": null,
+        "Mitarbeiter 2": null,
+        "Mitarbeiter 8": null,
+        ...levels,
+      },
+    }));
 
-  it("meldet ungültige Angaben als Fehler", () => {
-    expect(
-      errorsOf(rows({ id: "A", qualified: "1; Meister" })).map((m) => [
-        m.column,
-        m.message,
+  it("liest Stufen je Mitarbeiter; qualifiziert sind nur Stufe 2 und 3", () => {
+    const result = validateRows(
+      matrix([
+        { id: "A" },
+        { "Mitarbeiter 1": 2, "Mitarbeiter 2": "1", "Mitarbeiter 8": 3 },
       ]),
-    ).toEqual([
-      [
-        "qualified",
-        "„Meister“ ist keine Mitarbeiterangabe. Erwartet: Nummern mit „;“ getrennt, z. B. „1; 8; 12“.",
-      ],
-    ]);
+    );
+    expect(result.messages).toEqual([]);
+    expect(result.rows[0].qualification).toEqual({
+      "Mitarbeiter 1": 2,
+      "Mitarbeiter 2": 1,
+      "Mitarbeiter 8": 3,
+    });
+    const input = buildScenario(result.rows, { taktMin: 10, allowancePct: 0 });
+    expect(input.steps[0].qualification).toEqual(result.rows[0].qualification);
+    expect(evaluateScenario(input).issues).toEqual([]);
   });
 
-  it("warnt, wenn der zugeordnete Mitarbeiter nicht qualifiziert ist", () => {
+  it("hebt leere Zellen hervor und wertet sie als 0", () => {
     const result = validateRows(
-      rows({ id: "A", employee: "Mitarbeiter 5", qualified: "1; 8" }),
+      matrix([{ id: "A" }, { "Mitarbeiter 1": 2, "Mitarbeiter 8": " " }]),
     );
     expect(result.hasErrors).toBe(false);
     expect(result.messages).toEqual([
-      expect.objectContaining({
+      {
         severity: "warning",
-        column: "qualified",
-        message: "Mitarbeiter 5 ist nicht als qualifiziert eingetragen.",
-      }),
+        rowNumber: 2,
+        column: "qualification",
+        message:
+          "Keine Stufe für Mitarbeiter 2, 8, gewertet als 0 (nicht qualifiziert).",
+      },
+    ]);
+    const input = buildScenario(result.rows, { taktMin: 10, allowancePct: 0 });
+    expect(input.steps[0].qualification).toEqual({
+      "Mitarbeiter 1": 2,
+      "Mitarbeiter 2": null,
+      "Mitarbeiter 8": null,
+    });
+    expect(evaluateScenario(input).issues).toEqual([
+      {
+        kind: "qualification_missing",
+        severity: "warning",
+        stepId: "A",
+        employeeLabels: ["Mitarbeiter 2", "Mitarbeiter 8"],
+      },
+    ]);
+  });
+
+  it("meldet andere Einträge als Fehler, zusammengefasst je Eintrag", () => {
+    expect(
+      errorsOf(
+        matrix([
+          { id: "A" },
+          { "Mitarbeiter 1": "x", "Mitarbeiter 2": "?", "Mitarbeiter 8": "x" },
+        ]),
+      ).map((m) => [m.column, m.message]),
+    ).toEqual([
+      [
+        "qualification",
+        "Ungültige Qualifikationsstufe: „x“ bei Mitarbeiter 1, 8; „?“ bei Mitarbeiter 2. Erwartet: 0, 1, 2 oder 3.",
+      ],
+    ]);
+    expect(
+      errorsOf(matrix([{ id: "A" }, { "Mitarbeiter 1": 4 }])),
+    ).toHaveLength(1);
+  });
+
+  it("warnt bei zugeordneten Mitarbeitern mit Stufe 0 oder 1", () => {
+    const result = validateRows(
+      matrix([
+        { id: "A", employee: "Mitarbeiter 2" },
+        { "Mitarbeiter 1": 2, "Mitarbeiter 2": 1, "Mitarbeiter 8": 0 },
+      ]),
+    );
+    expect(result.messages.map((m) => m.message)).toEqual([
+      "Mitarbeiter 2 hat Stufe 1 (unter Anleitung) und ist damit nicht qualifiziert.",
     ]);
     const input = buildScenario(result.rows, { taktMin: 10, allowancePct: 0 });
     expect(evaluateScenario(input).issues).toEqual([
@@ -454,8 +506,78 @@ describe("Qualifiziert (E51)", () => {
         kind: "employee_not_qualified",
         severity: "warning",
         stepId: "A",
-        employeeLabel: "Mitarbeiter 5",
+        employeeLabel: "Mitarbeiter 2",
       },
     ]);
+  });
+
+  it("„Ohne Qualifizierung möglich“: jeder darf, leere Zellen ohne Hinweis", () => {
+    const result = validateRows(
+      matrix([
+        { id: "A", employee: "Mitarbeiter 2", withoutQualification: "Ja" },
+        {},
+      ]),
+    );
+    expect(result.messages).toEqual([]);
+    const input = buildScenario(result.rows, { taktMin: 10, allowancePct: 0 });
+    expect(input.steps[0].withoutQualification).toBe(true);
+    expect(evaluateScenario(input).issues).toEqual([]);
+    expect(
+      errorsOf(rows({ id: "A", withoutQualification: "vielleicht" })).map(
+        (m) => m.message,
+      ),
+    ).toEqual(["„vielleicht“ ist ungültig. Erwartet: „ja“, „x“ oder „nein“."]);
+    // „x“ wie in der Matrix des Teamsprechers bedeutet ja.
+    expect(
+      validateRows(rows({ id: "A", withoutQualification: "x" })).rows[0]
+        .withoutQualification,
+    ).toBe(true);
+  });
+
+  it("Prozesszeiten brauchen keine Qualifikation", () => {
+    const result = validateRows(
+      matrix([{ id: "P", employee: null, timeKind: "Prozess" }, {}]),
+    );
+    expect(result.messages).toEqual([]);
+    expect(result.rows[0].qualification).toBeUndefined();
+  });
+
+  it("weist einmal auf Mitarbeiter ohne Spalte hin; sie gelten als 0", () => {
+    const result = validateRows(
+      matrix(
+        [{ id: "A", employee: "Mitarbeiter 5" }, { "Mitarbeiter 1": 2 }],
+        [{ id: "B", employee: "Mitarbeiter 5" }, { "Mitarbeiter 1": 2 }],
+      ),
+    );
+    expect(
+      result.messages
+        .filter((m) => m.message.includes("keine Spalte"))
+        .map((m) => [m.rowNumber, m.message]),
+    ).toEqual([
+      [
+        2,
+        "Mitarbeiter 5 hat keine Spalte in der Qualifikationsmatrix und gilt überall als nicht qualifiziert (Stufe 0).",
+      ],
+    ]);
+  });
+
+  it("erkennt auch den Spaltenkopf „Unqualifiziert möglich“", () => {
+    const mapping = mapHeaders([
+      "Arbeitsgang-ID",
+      "Station",
+      "Arbeitsgang/Beschreibung",
+      "Zeit_min",
+      "Mitarbeiter",
+      "Reihenfolge",
+      "Vorgänger-IDs",
+      "Unqualifiziert möglich",
+    ]);
+    expect(mapping.ok && mapping.indexByKey.withoutQualification).toBe(7);
+  });
+
+  it("ohne Matrixspalten kann jeder jeden Arbeitsgang ausführen", () => {
+    const result = validateRows(rows({ id: "A" }));
+    expect(result.rows[0].qualification).toBeUndefined();
+    expect(result.rows[0].withoutQualification).toBe(false);
   });
 });

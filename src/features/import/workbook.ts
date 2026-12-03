@@ -1,5 +1,6 @@
 import type { Workbook, Worksheet } from "exceljs";
 import type { CellValue } from "@/domain/import/cells";
+import { employeeLabelFromHeader } from "@/domain/model/qualification";
 import {
   COLUMNS,
   type ColumnKey,
@@ -57,6 +58,24 @@ export async function readWorkbook(data: ArrayBuffer): Promise<ReadResult> {
     return { ok: false, message: parts.join(" ") };
   }
 
+  // E53: Qualifikationsmatrix, je Mitarbeiter eine Spalte „Mitarbeiter N“.
+  const mapped = new Set(Object.values(mapping.indexByKey));
+  const matrix = new Map<string, number>();
+  const duplicateMatrix = new Set<string>();
+  headers.forEach((header, index) => {
+    if (!header || mapped.has(index)) return;
+    const label = employeeLabelFromHeader(header);
+    if (!label) return;
+    if (matrix.has(label)) duplicateMatrix.add(label);
+    matrix.set(label, index);
+  });
+  if (duplicateMatrix.size) {
+    return {
+      ok: false,
+      message: `Doppelt vorhanden: ${[...duplicateMatrix].map((l) => `„${l}“`).join(", ")}.`,
+    };
+  }
+
   const rows: RawRow[] = [];
   for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
     const row = sheet.getRow(rowNumber);
@@ -69,7 +88,17 @@ export async function readWorkbook(data: ArrayBuffer): Promise<ReadResult> {
         ];
       }),
     ) as RawRow["values"];
-    rows.push({ rowNumber, values });
+    if (matrix.size === 0) {
+      rows.push({ rowNumber, values });
+      continue;
+    }
+    const levels = Object.fromEntries(
+      [...matrix].map(([label, index]) => [
+        label,
+        normalizeCell(row.getCell(index + 1).value),
+      ]),
+    );
+    rows.push({ rowNumber, values, levels });
   }
   return { ok: true, rows };
 }
@@ -158,10 +187,16 @@ const GUIDE_ROWS: [string, string, string, string][] = [
     "SWD-FS",
   ],
   [
-    "Qualifiziert",
+    "Ohne Qualifizierung möglich",
     "nein",
-    "Nummern der Mitarbeiter, die diesen Arbeitsgang ausführen können, mit Semikolon getrennt (anonymisiert, wie in der Spalte „Mitarbeiter“). Leer = jeder. Wird ein anderer Mitarbeiter zugeordnet, warnt die App und fragt nach; die Optimierung hält sich daran.",
-    "1; 8; 12",
+    "„ja“ = jeder Mitarbeiter darf den Arbeitsgang ausführen, die Qualifikationsmatrix zählt dafür nicht. Leer = nein.",
+    "nein",
+  ],
+  [
+    "Mitarbeiter 1, Mitarbeiter 2 …",
+    "nein",
+    "Qualifikationsmatrix: je Mitarbeiter eine weitere Spalte mit seiner Bezeichnung (anonymisiert, wie in der Spalte „Mitarbeiter“) und je Arbeitsgang einer Stufe: 0 = keine Qualifizierung, 1 = unter Anleitung, 2 = selbstständig, 3 = kann andere anlernen. Eingeplant werden nur Stufe 2 und 3; bei 0 und 1 warnt die App und fragt nach, die Optimierung hält sich daran. Leere Zellen werden hervorgehoben und als 0 gewertet. Ohne diese Spalten kann jeder jeden Arbeitsgang ausführen.",
+    "2",
   ],
 ];
 

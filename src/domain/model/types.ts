@@ -63,12 +63,22 @@ export interface Step {
    */
   readonly groupId?: string;
   /**
-   * Qualifikation (E51): Bezeichnungen der Mitarbeiter, die den Arbeitsgang
-   * ausführen können, z. B. ["Mitarbeiter 1", "Mitarbeiter 8"], nach Nummer
-   * sortiert. Fehlt = jeder. Bei Prozesszeiten ohne Wirkung.
+   * Qualifikationsmatrix (E51, E53): Stufe je Mitarbeiter („Mitarbeiter N“),
+   * Schlüssel nach Nummer sortiert. null = Zelle leer (gilt als 0, wird
+   * hervorgehoben); fehlender Mitarbeiter = 0. Qualifiziert ist, wer Stufe 2
+   * oder 3 hat. Fehlt die Matrix ganz, kann jeder den Arbeitsgang ausführen.
+   * Bei Prozesszeiten ohne Wirkung.
    */
-  readonly qualifiedEmployees?: readonly string[];
+  readonly qualification?: Readonly<Record<string, QualificationLevel | null>>;
+  /** „Ohne Qualifizierung möglich“ (E53): jeder darf, die Matrix zählt nicht. */
+  readonly withoutQualification?: true;
 }
+
+/**
+ * Stufe der Qualifikationsmatrix (E53): 0 keine Qualifizierung, 1 unter
+ * Anleitung, 2 selbstständig, 3 kann andere anlernen.
+ */
+export type QualificationLevel = 0 | 1 | 2 | 3;
 
 /** Prozesszeit ohne Mitarbeiter (E44). */
 export function isProcess(step: Pick<Step, "timeKind">): boolean {

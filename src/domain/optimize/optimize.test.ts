@@ -61,9 +61,9 @@ describe("Verteilungsvorschlag (E43)", () => {
     expect(run()).toEqual(run());
   });
 
-  it("hält die Qualifikation ein (E51)", () => {
-    // Qualifikation nutzt die Bezeichnungen „Mitarbeiter N“.
-    const only1 = ["Mitarbeiter 1"];
+  it("hält die Qualifikation ein und plant Stufe 1 nicht ein (E51, E53)", () => {
+    // Qualifikation nutzt die Bezeichnungen „Mitarbeiter N“; Mitarbeiter 2 nur unter Anleitung.
+    const only1 = { "Mitarbeiter 1": 2, "Mitarbeiter 2": 1 } as const;
     const input = scenario(
       [
         { id: "A", station: "S1", employee: "Mitarbeiter 1", time: 4 },
@@ -76,7 +76,7 @@ describe("Verteilungsvorschlag (E43)", () => {
     const restricted = {
       ...input,
       steps: input.steps.map((s) =>
-        s.id === "D" ? s : { ...s, qualifiedEmployees: only1 },
+        s.id === "D" ? s : { ...s, qualification: only1 },
       ),
     };
     const result = optimizeStation(restricted, {
@@ -193,7 +193,9 @@ describe("Verteilungsvorschlag (E43)", () => {
     const restricted = {
       ...input,
       steps: input.steps.map((s) =>
-        s.id === "A" ? { ...s, qualifiedEmployees: ["Mitarbeiter 1"] } : s,
+        s.id === "A"
+          ? { ...s, qualification: { "Mitarbeiter 1": 3 } as const }
+          : s,
       ),
     };
     const result = optimizeStation(restricted, {
@@ -215,7 +217,7 @@ describe("Verteilungsvorschlag (E43)", () => {
       ...input,
       steps: input.steps.map((s) => ({
         ...s,
-        qualifiedEmployees: ["Mitarbeiter 7"],
+        qualification: { "Mitarbeiter 7": 2 } as const,
       })),
     };
     const result = optimizeStation(restricted, {

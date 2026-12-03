@@ -1,6 +1,11 @@
 import { findCycles } from "../checks/cycles";
+import { withoutRedundantPredecessors } from "../model/dependencyGraph";
 import type { Category } from "../model/categories";
-import { isEmployeeLabel, normalizeQualified } from "../model/qualification";
+import {
+  isEmployeeLabel,
+  LEVELS,
+  normalizeQualification,
+} from "../model/qualification";
 import {
   groupMembersOf,
   normalizeGroupId,
@@ -10,6 +15,7 @@ import {
   isProcess,
   personOf,
   type Employee,
+  type QualificationLevel,
   type ScenarioInput,
   type Step,
   type TimeKind,
@@ -46,6 +52,8 @@ export type Operation =
       readonly stepId: string;
       readonly predecessorIds: readonly string[];
     }
+  /** E54: überflüssige Pfeile der Station in einem Schritt entfernen (F144). */
+  | { readonly type: "removeRedundantPredecessors"; readonly stationId: string }
   | {
       readonly type: "setSequence";
       readonly stepId: string;
@@ -65,11 +73,21 @@ export type Operation =
       readonly stepId: string;
       readonly groupId: string | null;
     }
-  /** E51: Mitarbeiter („Mitarbeiter N“), die den Arbeitsgang ausführen können; leer = jeder. */
+  /**
+   * E53: Stufe eines Mitarbeiters („Mitarbeiter N“) in der Qualifikationsmatrix
+   * des Arbeitsgangs; null = leer (gilt als 0). Ohne Matrix wird sie angelegt.
+   */
   | {
-      readonly type: "setQualified";
+      readonly type: "setQualificationLevel";
       readonly stepId: string;
-      readonly employeeLabels: readonly string[];
+      readonly employeeLabel: string;
+      readonly level: QualificationLevel | null;
+    }
+  /** E53: „Ohne Qualifizierung möglich“. */
+  | {
+      readonly type: "setWithoutQualification";
+      readonly stepId: string;
+      readonly withoutQualification: boolean;
     }
   | {
       readonly type: "setHoldsStation";
@@ -215,6 +233,15 @@ function applyUnchecked(
       return withInput({ steps });
     }
 
+    case "removeRedundantPredecessors": {
+      if (!input.stations.some((s) => s.id === op.stationId))
+        return fail("Station existiert nicht.");
+      const steps = withoutRedundantPredecessors(input.steps, op.stationId);
+      if (steps === input.steps)
+        return fail("Es gibt keine überflüssigen Pfeile.");
+      return withInput({ steps });
+    }
+
     case "setSequence": {
       if (!needStep(op.stepId))
         return fail(`Arbeitsgang ${op.stepId} existiert nicht.`);
@@ -259,17 +286,29 @@ function applyUnchecked(
       });
     }
 
-    case "setQualified": {
+    case "setQualificationLevel": {
       if (!needStep(op.stepId))
         return fail(`Arbeitsgang ${op.stepId} existiert nicht.`);
-      const invalid = op.employeeLabels.filter((l) => !isEmployeeLabel(l));
-      if (invalid.length)
-        return fail(`Ungültige Mitarbeiterbezeichnung: ${invalid.join(", ")}.`);
-      const labels = normalizeQualified(op.employeeLabels);
+      if (!isEmployeeLabel(op.employeeLabel))
+        return fail(`Ungültige Mitarbeiterbezeichnung: ${op.employeeLabel}.`);
+      if (op.level !== null && !LEVELS.includes(op.level))
+        return fail(`Ungültige Stufe: ${op.level}.`);
+      return updateStep(op.stepId, (s) => ({
+        ...s,
+        qualification: normalizeQualification({
+          ...s.qualification,
+          [op.employeeLabel]: op.level,
+        }),
+      }));
+    }
+
+    case "setWithoutQualification": {
+      if (!needStep(op.stepId))
+        return fail(`Arbeitsgang ${op.stepId} existiert nicht.`);
       return updateStep(op.stepId, (s) => {
         const copy: { -readonly [K in keyof Step]: Step[K] } = { ...s };
-        if (labels === undefined) delete copy.qualifiedEmployees;
-        else copy.qualifiedEmployees = labels;
+        if (op.withoutQualification) copy.withoutQualification = true;
+        else delete copy.withoutQualification;
         return copy;
       });
     }

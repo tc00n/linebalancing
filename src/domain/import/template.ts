@@ -16,9 +16,18 @@ export const COLUMNS = [
   { key: "holdsStation", header: "Hält Station", optional: true },
   // E42: gemeinsamer Arbeitsgang mehrerer Mitarbeiter, optional.
   { key: "group", header: "Gruppe", optional: true },
-  // E51: Mitarbeiter, die den Arbeitsgang ausführen können, optional.
-  { key: "qualified", header: "Qualifiziert", optional: true },
+  // E53: jeder darf den Arbeitsgang ausführen, die Matrix zählt nicht; optional.
+  // Auch „Unqualifiziert möglich“ wie in der Qualifikationsmatrix des Teamsprechers.
+  {
+    key: "withoutQualification",
+    header: "Ohne Qualifizierung möglich",
+    optional: true,
+    aliases: ["Unqualifiziert möglich"],
+  },
 ] as const;
+
+// Qualifikationsmatrix (E53): je Mitarbeiter eine weitere Spalte mit dem Kopf
+// „Mitarbeiter N“ und Stufen 0–3, optional, beliebig viele (siehe readWorkbook).
 
 export type ColumnKey = (typeof COLUMNS)[number]["key"];
 /** Spalten, ohne die eine Datei abgelehnt wird. */
@@ -57,7 +66,13 @@ export function mapHeaders(headers: readonly (string | null)[]): HeaderMapping {
   const duplicate: string[] = [];
   const indexByKey = {} as Record<ColumnKey, number | null>;
   for (const column of COLUMNS) {
-    const found = positions.get(normalizeHeader(column.header)) ?? [];
+    const names = [
+      column.header,
+      ...("aliases" in column ? column.aliases : []),
+    ];
+    const found = names.flatMap(
+      (name) => positions.get(normalizeHeader(name)) ?? [],
+    );
     if (found.length === 0 && "optional" in column)
       indexByKey[column.key] = null;
     else if (found.length === 0) missing.push(column.header);

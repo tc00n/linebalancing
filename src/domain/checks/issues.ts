@@ -1,5 +1,5 @@
 import { compareStationLabels } from "../model/stationOrder";
-import { isQualified } from "../model/qualification";
+import { isQualified, missingLevels } from "../model/qualification";
 import { isProcess, isUnassigned, type ScenarioInput } from "../model/types";
 
 /**
@@ -19,12 +19,19 @@ export type Issue =
       readonly stepId: string;
       readonly predecessorId: string;
     }
-  /** E51: zugeordneter Mitarbeiter ist für den Arbeitsgang nicht qualifiziert. */
+  /** E51, E53: zugeordneter Mitarbeiter hat nicht Stufe 2 oder 3. */
   | {
       readonly kind: "employee_not_qualified";
       readonly severity: "warning";
       readonly stepId: string;
       readonly employeeLabel: string;
+    }
+  /** E53: leere Zellen der Qualifikationsmatrix, gewertet als Stufe 0. */
+  | {
+      readonly kind: "qualification_missing";
+      readonly severity: "warning";
+      readonly stepId: string;
+      readonly employeeLabels: readonly string[];
     }
   | {
       readonly kind: "predecessor_downstream";
@@ -55,6 +62,16 @@ export function findIssues(input: ScenarioInput): Issue[] {
         severity: "warning",
         stepId: step.id,
         employeeLabel: label,
+      });
+    }
+
+    const missing = isProcess(step) ? [] : missingLevels(step);
+    if (missing.length) {
+      issues.push({
+        kind: "qualification_missing",
+        severity: "warning",
+        stepId: step.id,
+        employeeLabels: missing,
       });
     }
 

@@ -124,6 +124,39 @@ describe("Operationen (Phase 5)", () => {
     ).toEqual(["A", "B"]);
   });
 
+  it("entfernt überflüssige Pfeile einer Station in einem Schritt (E54)", () => {
+    const s = editable(
+      scenario([
+        { id: "A", station: "S1", employee: "MA1", time: 1 },
+        {
+          id: "B",
+          station: "S1",
+          employee: "MA1",
+          time: 1,
+          predecessors: ["A"],
+        },
+        {
+          id: "C",
+          station: "S1",
+          employee: "MA2",
+          time: 1,
+          predecessors: ["A", "B"],
+        },
+      ]),
+    );
+    const pruned = ok(
+      { type: "removeRedundantPredecessors", stationId: "S1" },
+      s,
+    );
+    expect(step(pruned, "C").predecessorIds).toEqual(["B"]);
+    expect(
+      apply({ type: "removeRedundantPredecessors", stationId: "S1" }, pruned),
+    ).toEqual({ ok: false, error: "Es gibt keine überflüssigen Pfeile." });
+    expect(
+      apply({ type: "removeRedundantPredecessors", stationId: "X" }).ok,
+    ).toBe(false);
+  });
+
   it("legt den nächsten Mitarbeiter an und entfernt nur leere (E12)", () => {
     const added = ok({ type: "addEmployee", stationId: "S1" });
     expect(added.input.employees.map((e) => e.label)).toContain(
@@ -268,6 +301,10 @@ describe("Invarianten über beliebige Operationsfolgen", () => {
         type: fc.constant("setPredecessors" as const),
         stepId: pick(steps, "-"),
         predecessorIds: fc.subarray(steps),
+      }),
+      fc.record({
+        type: fc.constant("removeRedundantPredecessors" as const),
+        stationId: pick(stations, "-"),
       }),
       fc.record({
         type: fc.constant("addEmployee" as const),
@@ -501,46 +538,101 @@ describe("Gemeinsame Arbeitsgänge (E42)", () => {
   });
 });
 
-describe("Qualifikation (E51)", () => {
+describe("Qualifikation (E51, E53)", () => {
   const base = () => editable();
 
-  it("setzt die Liste normiert und entfernt sie bei leerer Angabe", () => {
-    const set = ok(
+  it("setzt Stufen je Mitarbeiter, legt die Matrix an und sortiert nach Nummer", () => {
+    const one = ok(
       {
-        type: "setQualified",
+        type: "setQualificationLevel",
         stepId: "A",
-        employeeLabels: ["Mitarbeiter 8", "Mitarbeiter 1", "Mitarbeiter 8"],
+        employeeLabel: "Mitarbeiter 8",
+        level: 3,
       },
       base(),
     );
-    expect(step(set, "A").qualifiedEmployees).toEqual([
-      "Mitarbeiter 1",
-      "Mitarbeiter 8",
-    ]);
-    const cleared = ok(
-      { type: "setQualified", stepId: "A", employeeLabels: [] },
-      set,
+    const two = ok(
+      {
+        type: "setQualificationLevel",
+        stepId: "A",
+        employeeLabel: "Mitarbeiter 1",
+        level: 1,
+      },
+      one,
     );
-    expect("qualifiedEmployees" in step(cleared, "A")).toBe(false);
+    expect(Object.entries(step(two, "A").qualification!)).toEqual([
+      ["Mitarbeiter 1", 1],
+      ["Mitarbeiter 8", 3],
+    ]);
     expect(
-      apply({ type: "setQualified", stepId: "A", employeeLabels: ["Meister"] }),
+      apply({
+        type: "setQualificationLevel",
+        stepId: "A",
+        employeeLabel: "Meister",
+        level: 2,
+      }),
     ).toEqual({
       ok: false,
       error: "Ungültige Mitarbeiterbezeichnung: Meister.",
     });
   });
 
-  it("fragt nur bei nicht qualifizierten Mitarbeitern nach", () => {
-    // In base() heißen die Mitarbeiter „MA1“, „MA2“; hier eine Liste mit Bezeichnungen.
-    const s = ok(
-      { type: "setQualified", stepId: "A", employeeLabels: ["Mitarbeiter 1"] },
+  it("schaltet „Ohne Qualifizierung möglich“ ein und aus", () => {
+    const on = ok(
+      {
+        type: "setWithoutQualification",
+        stepId: "A",
+        withoutQualification: true,
+      },
       base(),
     );
-    expect(assignmentWarning(s.input, "A", "Mitarbeiter 1")).toBeNull();
-    expect(assignmentWarning(s.input, "A", "Mitarbeiter 2")).toBe(
-      "Mitarbeiter 2 ist für A nicht als qualifiziert eingetragen (qualifiziert: Mitarbeiter 1).\n\nTrotzdem zuordnen?",
+    expect(step(on, "A").withoutQualification).toBe(true);
+    const off = ok(
+      {
+        type: "setWithoutQualification",
+        stepId: "A",
+        withoutQualification: false,
+      },
+      on,
     );
-    // Ohne Liste darf jeder.
+    expect("withoutQualification" in step(off, "A")).toBe(false);
+  });
+
+  it("fragt bei Stufe 0 und 1 nach, nicht bei 2 und 3", () => {
+    let s = base();
+    for (const [label, level] of [
+      ["Mitarbeiter 1", 2],
+      ["Mitarbeiter 2", 1],
+      ["Mitarbeiter 3", 3],
+    ] as const) {
+      s = ok(
+        {
+          type: "setQualificationLevel",
+          stepId: "A",
+          employeeLabel: label,
+          level,
+        },
+        s,
+      );
+    }
+    expect(assignmentWarning(s.input, "A", "Mitarbeiter 1")).toBeNull();
+    expect(assignmentWarning(s.input, "A", "Mitarbeiter 3")).toBeNull();
+    expect(assignmentWarning(s.input, "A", "Mitarbeiter 2")).toBe(
+      "Mitarbeiter 2 ist für A nicht qualifiziert: Stufe 1 (unter Anleitung).\nQualifiziert (Stufe 2 oder 3): Mitarbeiter 1, Mitarbeiter 3.\n\nTrotzdem zuordnen?",
+    );
+    expect(assignmentWarning(s.input, "A", "Mitarbeiter 9")).toBe(
+      "Mitarbeiter 9 ist für A nicht qualifiziert: nicht in der Qualifikationsmatrix (gilt als 0).\nQualifiziert (Stufe 2 oder 3): Mitarbeiter 1, Mitarbeiter 3.\n\nTrotzdem zuordnen?",
+    );
+    // Ohne Matrix darf jeder, ebenso mit „Ohne Qualifizierung möglich“.
     expect(assignmentWarning(s.input, "B", "Mitarbeiter 9")).toBeNull();
+    const free = ok(
+      {
+        type: "setWithoutQualification",
+        stepId: "A",
+        withoutQualification: true,
+      },
+      s,
+    );
+    expect(assignmentWarning(free.input, "A", "Mitarbeiter 2")).toBeNull();
   });
 });
